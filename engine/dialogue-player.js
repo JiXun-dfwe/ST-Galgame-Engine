@@ -4,6 +4,7 @@ import { applySingleCueToSnapshot, createEmptySnapshot, collectEndingCgSlides } 
 import { isTimelinesModalOpen } from '../core/timelines-bridge.js';
 import { isBranchTreeModalOpen } from '../ui/branch-tree-modal.js';
 import { applyChoiceLocksToOverlay } from '../core/lock-system.js';
+import { computeTimerChoiceId, attachChoiceTimer } from '../core/timer-system.js';
 
 /**
  * Unified Event-Driven Stage / Audio / TTS Controller.
@@ -44,6 +45,7 @@ export class DialoguePlayer {
         this._cueQueue = Promise.resolve();
         this._branchSaveTimer = null;
         this._pendingChoiceLocks = [];
+        this._pendingChoiceTimer = null;
 
         this._bindGlobalEvents();
     }
@@ -526,6 +528,7 @@ export class DialoguePlayer {
         this.stageRenderer?.hideChoices?.();
         this.metaEffects?.resetTransient?.();
         this._pendingChoiceLocks = [];
+        this._pendingChoiceTimer = null;
         this.ttsRouter?.abortAll();
         this.streamingPlayer?.teardown();
     }
@@ -823,7 +826,18 @@ export class DialoguePlayer {
                 window.STGalgameEngine?.prunePendingLocks?.();
                 const localKeys = window.STGalgameEngine?.getLocalKeys?.() || [];
                 const applyLocks = locks.length ? (el) => applyChoiceLocksToOverlay(el, locks, localKeys) : null;
-                const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels, tamper, attachTamper: this.metaEffects?.attachChoiceTamper, applyLocks });
+                const timerCfg = this._pendingChoiceTimer;
+                this._pendingChoiceTimer = null;
+                const timerChoiceId = timerCfg ? computeTimerChoiceId({ anchor: anchorName, options: cue.options || [] }) : '';
+                const expiredTarget = timerChoiceId ? (window.STGalgameEngine?.getExpiredTimerTarget?.(timerChoiceId) ?? null) : null;
+                const attachTimer = timerCfg
+                    ? (el, opts, onPick) => attachChoiceTimer(el, opts, timerCfg, {
+                        expiredTarget,
+                        onExpire: (timeoutTarget) => window.STGalgameEngine?.markTimerExpired?.(timerChoiceId, timeoutTarget),
+                        onPick,
+                    })
+                    : null;
+                const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels, tamper, attachTamper: this.metaEffects?.attachChoiceTamper, applyLocks, attachTimer });
                 if (!picked || session !== this._sessionId) break;
                 const settings = this.getSettings();
                 const pickedLabel = picked.label || picked.raw;
@@ -935,6 +949,10 @@ export class DialoguePlayer {
                     buttons: cue.buttons || ['确定'],
                     style: cue.style || 'native',
                 });
+                break;
+            }
+            case CUE_TYPE.TIMER: {
+                this._pendingChoiceTimer = { seconds: cue.seconds || 10, target: cue.target || 0 };
                 break;
             }
             case CUE_TYPE.LOCK: {

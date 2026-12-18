@@ -663,6 +663,15 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['锁选项', '上锁', '钥匙锁'],
         example: '@lock(2, 不在场证明, 质问她昨晚到底在哪里)',
     }),
+    reg('timer', 'flow', '给紧接着的 @choice 添加限时倒计时；超时自动触发默认选项并记入 local:timer_expired，回溯后其他选项永久锁定。', {
+        params: [
+            p('秒数', '倒计时秒数（如 10）', { required: true }),
+            p('超时选项序号', '可选，超时后自动选中的选项编号（从1开始，省略时默认为最后一项）', { required: false }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['倒计时', '限时选择', '限时'],
+        example: '@timer(10, 3)',
+    }),
 ]);
 
 export const BUILTIN_DIRECTIVE_MAP = Object.freeze(

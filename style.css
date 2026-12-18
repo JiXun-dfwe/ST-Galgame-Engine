@@ -5481,3 +5481,59 @@ body.stge-meta-cursor-hide * {
     background: rgba(250, 204, 21, 0.24);
     color: #fde68a;
 }
+
+/* === @timer Companion Styling === */
+.stge-choice-timer {
+    position: relative;
+    width: min(520px, 92%);
+    height: 22px;
+    margin-bottom: 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(226, 232, 240, 0.25);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.stge-choice-timer-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    background: linear-gradient(90deg, #38bdf8, #818cf8);
+    transition: width 100ms linear;
+}
+.stge-choice-timer.is-urgent .stge-choice-timer-fill {
+    background: linear-gradient(90deg, #ef4444, #f97316);
+}
+.stge-choice-timer-text {
+    position: relative;
+    z-index: 1;
+    font-size: 0.78em;
+    font-weight: 700;
+    color: #f8fafc;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+.stge-choice-btn.is-timer-missed {
+    opacity: 0.42;
+    cursor: not-allowed !important;
+    filter: grayscale(0.85);
+}
+.stge-choice-btn.is-timer-forced {
+    border-color: rgba(248, 113, 113, 0.8) !important;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+}
+.stge-choice-timer-tag {
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.75em;
+    background: rgba(148, 163, 184, 0.25);
+    color: #e2e8f0;
+}
+.stge-choice-timer-tag.is-forced {
+    background: rgba(239, 68, 68, 0.3);
+    color: #fecaca;
+}

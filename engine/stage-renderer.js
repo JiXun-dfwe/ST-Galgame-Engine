@@ -403,7 +403,7 @@ export class StageRenderer {
         this.bannerBoxEl.setAttribute('aria-hidden', 'true');
     }
 
-    showChoices(options = [], { chosenLabels = [], tamper = null, attachTamper = null, applyLocks = null } = {}) {
+    showChoices(options = [], { chosenLabels = [], tamper = null, attachTamper = null, applyLocks = null, attachTimer = null } = {}) {
         const chosenSet = new Set((chosenLabels || []).map(s => String(s || '').trim()).filter(Boolean));
         this.hideChoices();
         if (!this.choiceOverlayEl || !Array.isArray(options) || options.length === 0) {
@@ -446,6 +446,14 @@ export class StageRenderer {
                     if (res) res(opt);
                 });
             }
+            if (typeof attachTimer === 'function') {
+                this._choiceTimerCleanup = attachTimer(this.choiceOverlayEl, options, (opt) => {
+                    const res = this._choiceResolver;
+                    this._choiceResolver = null;
+                    this.hideChoices();
+                    if (res) res(opt);
+                });
+            }
         });
     }
 
@@ -453,6 +461,10 @@ export class StageRenderer {
         if (this._choiceTamperCleanup) {
             try { this._choiceTamperCleanup(); } catch { /* ignore */ }
             this._choiceTamperCleanup = null;
+        }
+        if (this._choiceTimerCleanup) {
+            try { this._choiceTimerCleanup(); } catch { /* ignore */ }
+            this._choiceTimerCleanup = null;
         }
         if (this._choiceResolver) {
             const res = this._choiceResolver;

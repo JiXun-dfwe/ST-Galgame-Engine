@@ -18,6 +18,7 @@ import { ensureRegexPresetsInstalled, setRegexPresetsEnabled } from './core/rege
 import { attachTimelinesBridge } from './core/timelines-bridge.js';
 import { createMetaBehaviorTracker, createMetaEffectsController, pickMetaWhisperLine } from './core/meta-effects.js';
 import { LOCAL_KEYS_VAR, PENDING_LOCKS_VAR, registerPendingLock as registerLockEntry, pruneUnlockedLocks, serializePendingLocks, parseLocalKeys } from './core/lock-system.js';
+import { TIMER_EXPIRED_VAR, getExpiredTimerTarget, recordExpiredTimer, serializeExpiredTimers } from './core/timer-system.js';
 import { initBranchTreeModal, openBranchTreeModal } from './ui/branch-tree-modal.js';
 import { StageRenderer } from './engine/stage-renderer.js';
 import { DialoguePlayer } from './engine/dialogue-player.js';
@@ -550,6 +551,21 @@ function initExtension() {
         openWorkbench: () => runtime.spriteWorkbench.openWorkbench(),
         resetMetaEffects: () => runtime.metaEffects?.resetAll?.(),
         handleMetaEscape: (e) => runtime.metaEffects?.handleEscapeKey?.(e),
+        getExpiredTimerTarget: (choiceId) => {
+            const ctx = getContext();
+            return getExpiredTimerTarget(ctx?.variables?.local?.get?.(TIMER_EXPIRED_VAR), choiceId);
+        },
+        markTimerExpired: (choiceId, timeoutTarget) => {
+            const ctx = getContext();
+            const localApi = ctx?.variables?.local;
+            if (!localApi || !choiceId) return;
+            const raw = localApi.get?.(TIMER_EXPIRED_VAR);
+            const serialized = serializeExpiredTimers(recordExpiredTimer(raw, choiceId, timeoutTarget));
+            if (serialized !== String(raw ?? '').trim()) {
+                localApi.set?.(TIMER_EXPIRED_VAR, serialized);
+                ctx?.saveChatConditional?.();
+            }
+        },
         getLocalKeys: () => {
             const ctx = getContext();
             return parseLocalKeys(ctx?.variables?.local?.get?.(LOCAL_KEYS_VAR));

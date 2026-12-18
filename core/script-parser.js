@@ -508,6 +508,13 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
         return key ? { type: CUE_TYPE.LOCK, target, key, desc, blocking: false } : null;
     }
 
+    if (cmd === 'timer' && rawInner) {
+        const seconds = Math.max(1, Number(named.seconds ?? named.sec ?? args[0] ?? 10) || 10);
+        const rawTarget = named.target ?? named.fallback ?? args[1];
+        const target = rawTarget !== undefined && rawTarget !== '' ? Math.max(1, Number(rawTarget) || 1) : 0;
+        return { type: CUE_TYPE.TIMER, seconds, target, blocking: false };
+    }
+
     if (cmd === 'choice_tamper' && rawInner) {
         const mode = stripOuterQuotes(String(named.mode || args[0] || 'off')).trim().toLowerCase();
         const target = Number(named.target ?? args[1] ?? 1) || 1;
