@@ -1,0 +1,1077 @@
+<dialog id="stge-workbench-modal" class="stge-wb-dialog">
+    <div class="stge-wb-window">
+        <div class="stge-wb-header">
+            <div class="stge-wb-title"><i class="fa-solid fa-clapperboard"></i> STGE 工作台</div>
+            <div class="stge-wb-tabs">
+                <button class="menu_button stge-wb-tab is-active" data-tab="sprites"><i class="fa-solid fa-user-astronaut"></i> 立绘差分</button>
+                <button class="menu_button stge-wb-tab" data-tab="backgrounds"><i class="fa-solid fa-panorama"></i> 背景工作台</button>
+                <button class="menu_button stge-wb-tab" data-tab="audio"><i class="fa-solid fa-music"></i> 音频工作台</button>
+                <button class="menu_button stge-wb-tab" data-tab="tts"><i class="fa-solid fa-microphone"></i> 多角色 TTS</button>
+                <button class="menu_button stge-wb-tab" data-tab="api"><i class="fa-solid fa-sliders"></i> 生图与 CG</button>
+                <button class="menu_button stge-wb-tab" data-tab="prompt"><i class="fa-solid fa-scroll"></i> 脚本提示词</button>
+                <button class="menu_button stge-wb-tab" data-tab="album"><i class="fa-solid fa-images"></i> CG 相册</button>
+                <button class="menu_button stge-wb-tab" data-tab="directives"><i class="fa-solid fa-terminal"></i> 指令库</button>
+            </div>
+            <button class="menu_button stge-wb-close" title="关闭"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <div class="stge-wb-body">
+            <section class="stge-wb-pane is-active" data-pane="sprites">
+                <div class="stge-wb-grid-2">
+                    <div class="stge-wb-block">
+                        <div class="stge-block-title">基准图与角色目录</div>
+                        <div class="stge-field">
+                            <label>目标角色目录</label>
+                            <div class="stge-row-gap">
+                                <select class="text_pole" id="stge-wb-char-select" style="flex:1;min-width:120px;"></select>
+                                <input type="text" class="text_pole" id="stge-wb-char-folder" placeholder="角色目录名" style="flex:1.2;min-width:120px;" />
+                            </div>
+                        </div>
+                        <div class="stge-row-gap stge-wb-ref-actions">
+                            <button class="menu_button" id="stge-wb-grab-avatar" title="抓取当前角色头像"><i class="fa-solid fa-id-badge"></i> 抓取头像</button>
+                            <label class="menu_button" title="从本地选择基准图">
+                                <i class="fa-solid fa-upload"></i> 导入基准
+                                <input type="file" id="stge-wb-ref-file" accept="image/*" hidden />
+                            </label>
+                            <button class="menu_button" id="stge-wb-clear-ref" title="清空当前基准图"><i class="fa-solid fa-trash-can"></i> 清空</button>
+                        </div>
+                        <div class="stge-ref-preview-box">
+                            <img id="stge-wb-ref-preview" alt="基准图预览" style="display:none;" />
+                            <span id="stge-wb-ref-placeholder">尚未导入基准图</span>
+                        </div>
+                        <div class="stge-field">
+                            <label>抠图背景色（人物含绿色时可切品红/纯蓝等对立色）</label>
+                            <div class="stge-row-gap" style="align-items:center;">
+                                <select class="text_pole" id="stge-wb-key-color-preset" style="flex:1;min-width:130px;">
+                                    <option value="#00FF00">亮绿幕 (#00FF00)</option>
+                                    <option value="#FF00FF">品红幕 (#FF00FF · 适合绿系角色)</option>
+                                    <option value="#0000FF">纯蓝幕 (#0000FF · 适合绿/红系)</option>
+                                    <option value="#FF0000">纯红幕 (#FF0000 · 适合蓝/绿系)</option>
+                                    <option value="#00FFFF">纯青幕 (#00FFFF · 适合暖色系)</option>
+                                    <option value="#FFFFFF">纯白底 (#FFFFFF)</option>
+                                    <option value="custom">自定义颜色...</option>
+                                </select>
+                                <input type="color" id="stge-wb-key-color" value="#00FF00" title="选择自定义抠图背景色" style="width:36px;height:30px;padding:1px;border:1px solid var(--SmartThemeBorderColor);border-radius:4px;background:transparent;cursor:pointer;" />
+                                <code id="stge-wb-key-color-hex" style="font-size:12px;opacity:0.85;">#00FF00</code>
+                            </div>
+                        </div>
+                        <div class="stge-field">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                                <label style="margin:0;">画风与半身景别锁定提示词</label>
+                                <button type="button" class="menu_button" id="stge-wb-reset-base-prompt" style="padding:2px 8px;font-size:11px;" title="恢复默认锁定提示词">恢复默认</button>
+                            </div>
+                            <textarea class="text_pole" id="stge-wb-base-prompt" rows="3">视觉小说角色立绘，上半身半身像，保持角色设定一致，服装与发型完全相同，纯亮绿色色键背景（#00FF00），居中构图，无文字，无水印</textarea>
+                            <div style="font-size:11px;opacity:0.72;margin-top:3px;">勾选右侧目标表情集时将自动显示 <code>{{emo}}</code> 宏标记表情提示词插入位置，可手动调整其位置。</div>
+                        </div>
+                        <div class="stge-row-gap" style="margin-top:10px;justify-content:flex-end;">
+                            <button class="menu_button" id="stge-wb-start-batch"><i class="fa-solid fa-wand-magic-sparkles"></i> 批量生成</button>
+                            <button class="menu_button" id="stge-wb-stop-batch" style="display:none;"><i class="fa-solid fa-stop"></i> 停止生成</button>
+                        </div>
+                    </div>
+
+                    <div class="stge-wb-block">
+                        <div class="stge-block-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                            <span>目标表情集</span>
+                            <span class="stge-row-gap" style="gap:4px;">
+                                <button type="button" class="menu_button" id="stge-wb-toggle-add-expr" style="padding:2px 8px;font-size:11px;"><i class="fa-solid fa-plus"></i> 添加表情</button>
+                                <button type="button" class="menu_button" id="stge-wb-expr-select-all" style="padding:2px 8px;font-size:11px;">全选</button>
+                                <button type="button" class="menu_button" id="stge-wb-expr-deselect-all" style="padding:2px 8px;font-size:11px;">全不选</button>
+                            </span>
+                        </div>
+                        <div id="stge-wb-expr-checklist" class="stge-expr-checklist"></div>
+                        <div id="stge-wb-expr-editor" class="stge-expr-editor" style="display:none;">
+                            <div class="stge-expr-editor-head">
+                                <span>编辑表情：<b id="stge-wb-edit-expr-id"></b></span>
+                                <button type="button" class="stge-expr-del" id="stge-wb-cancel-expr-prompt" title="收起">×</button>
+                            </div>
+                            <div class="stge-row-gap">
+                                <input type="text" class="text_pole" id="stge-wb-edit-expr-name" placeholder="表情名称（保存文件名，如 开心 / wink）" style="flex:1;min-width:120px;" />
+                                <input type="text" class="text_pole" id="stge-wb-edit-expr-prompt" placeholder="输入该表情的生图提示词..." style="flex:2;min-width:160px;" />
+                                <button type="button" class="menu_button" id="stge-wb-save-expr-prompt">保存</button>
+                                <button type="button" class="menu_button" id="stge-wb-reset-expr-prompt" title="恢复内置默认名称与提示词">恢复默认</button>
+                            </div>
+                        </div>
+                        <div class="stge-row-gap" id="stge-wb-add-expr-box" style="display:none;margin-top:8px;">
+                            <input type="text" class="text_pole" id="stge-wb-new-expr-id" placeholder="表情名称 (如 歪头 / wink)" style="flex:1;min-width:110px;" />
+                            <input type="text" class="text_pole" id="stge-wb-new-expr-prompt" placeholder="生图提示词 (可选，留空自动用名称)" style="flex:2;min-width:150px;" />
+                            <button class="menu_button" id="stge-wb-add-expr"><i class="fa-solid fa-plus"></i> 添加</button>
+                        </div>
+                        <div class="stge-bg-presets-bar" id="stge-wb-pose-chips" style="margin-top:8px;" title="点击将动作提示词拼接/移除到左侧提示词框">
+                            <span class="stge-bg-presets-label"><i class="fa-solid fa-person-walking"></i> 动作</span>
+                            <button type="button" class="menu_button stge-bg-preset-chip stge-pose-chip" data-pose="双手叉腰，自信站姿">双手叉腰</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip stge-pose-chip" data-pose="单手托腮，歪头思考">托腮思考</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip stge-pose-chip" data-pose="抬起手臂挥手致意">挥手</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip stge-pose-chip" data-pose="抱臂站立，略微侧身">抱臂</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip stge-pose-chip" data-pose="双手轻握在胸前">胸前合手</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip" id="stge-wb-add-pose-preset" title="新建常用动作预设" style="border-style:dashed;"><i class="fa-solid fa-plus"></i> 新建预设</button>
+                        </div>
+                        <div class="stge-row-gap" id="stge-wb-add-pose-box" style="display:none;margin-top:8px;flex-wrap:wrap;align-items:center;">
+                            <input type="text" class="text_pole" id="stge-wb-new-pose-name" placeholder="预设名称 (如 比耶)" style="flex:1;min-width:110px;" />
+                            <input type="text" class="text_pole" id="stge-wb-new-pose-desc" placeholder="动作描述提示词 (如 举起右手比耶，微笑)" style="flex:2;min-width:160px;" />
+                            <button type="button" class="menu_button" id="stge-wb-save-pose-preset"><i class="fa-solid fa-check"></i> 保存</button>
+                            <button type="button" class="menu_button" id="stge-wb-cancel-pose-preset">取消</button>
+                        </div>
+                        <div class="stge-bg-presets-bar" id="stge-wb-costume-chips" style="margin-top:8px;" title="点击切换服装并自动拼接到左侧提示词框（用于 @costume 换装）">
+                            <span class="stge-bg-presets-label"><i class="fa-solid fa-shirt"></i> 服装</span>
+                            <button type="button" class="menu_button stge-bg-preset-chip stge-costume-chip" data-costume="校服">校服</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip stge-costume-chip" data-costume="便服">便服</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip stge-costume-chip" data-costume="睡衣">睡衣</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip stge-costume-chip" data-costume="泳装">泳装</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip" id="stge-wb-add-costume-preset" title="新建常用服装预设" style="border-style:dashed;"><i class="fa-solid fa-plus"></i> 新建预设</button>
+                        </div>
+                        <div class="stge-block-title" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--SmartThemeBorderColor);">单独导入立绘差分</div>
+                        <div class="stge-row-gap" style="margin-top:6px;flex-wrap:wrap;align-items:center;">
+                            <input type="text" class="text_pole" id="stge-wb-manual-expr" list="stge-wb-expr-datalist" placeholder="表情标签 (如 neutral, joy)" style="flex:1;min-width:120px;" />
+                            <datalist id="stge-wb-expr-datalist"></datalist>
+                            <select class="text_pole" id="stge-wb-manual-mode" style="width:auto;min-width:150px;">
+                                <option value="overwrite">覆盖同名 (标签.png)</option>
+                                <option value="variant">追加变体 (同标签多图)</option>
+                            </select>
+                            <label class="menu_button">
+                                <i class="fa-solid fa-file-arrow-up"></i> 选择本地图片
+                                <input type="file" id="stge-wb-manual-files" accept="image/*" multiple hidden />
+                            </label>
+                        </div>
+                        <div class="stge-block-title" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--SmartThemeBorderColor);">去背参数</div>
+                        <div class="stge-row-gap" style="margin-top:6px;">
+                            <div class="stge-field" style="flex:2;min-width:170px;">
+                                <label>去背方式</label>
+                                <select class="text_pole" id="stge-wb-bg-mode">
+                                    <option value="chromakey">Canvas 色键羽化去背</option>
+                                    <option value="external">外部抠图接口</option>
+                                </select>
+                            </div>
+                            <div class="stge-field" style="flex:1;min-width:80px;"><label>容差</label><input type="number" class="text_pole" id="stge-wb-bg-tol" min="5" max="150" /></div>
+                            <div class="stge-field" style="flex:1;min-width:80px;"><label>羽化</label><input type="number" class="text_pole" id="stge-wb-bg-feather" min="0" max="60" /></div>
+                        </div>
+                        <div class="stge-row-gap" id="stge-wb-bg-ext-row" style="display:none;">
+                            <div class="stge-field" style="flex:1;min-width:140px;"><label>外部抠图 URL</label><input type="text" class="text_pole" id="stge-wb-bg-ext-url" placeholder="https://..." /></div>
+                            <div class="stge-field" style="flex:1;min-width:120px;"><label>API Key</label><input type="password" class="text_pole" id="stge-wb-bg-ext-key" placeholder="API Key" /></div>
+                        </div>
+                        <div class="stge-block-title" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--SmartThemeBorderColor);">立绘亮度 / 色温统一</div>
+                        <div class="stge-row-gap" style="margin-top:6px;flex-wrap:wrap;align-items:center;">
+                            <label class="checkbox_label" title="对齐主体非透明像素的平均亮度">
+                                <input type="checkbox" id="stge-wb-tone-luma" checked />
+                                <span>亮度</span>
+                            </label>
+                            <label class="checkbox_label" title="对齐主体色温（轻度 RGB 白平衡）">
+                                <input type="checkbox" id="stge-wb-tone-temp" checked />
+                                <span>色温</span>
+                            </label>
+                            <button type="button" class="menu_button" id="stge-wb-tone-avg-all" title="仅对差分预览中的立绘（多选时仅选中项）对齐到平均亮度/色温，不直接修改目录原图"><i class="fa-solid fa-sliders"></i> 按全图平均</button>
+                            <button type="button" class="menu_button" id="stge-wb-tone-match-ref" title="仅对差分预览中的立绘（多选时仅选中项）对齐到左侧基准图的亮度/色温，不直接修改目录原图"><i class="fa-solid fa-wand-magic-sparkles"></i> 按基准图对齐</button>
+                            <button type="button" class="menu_button" id="stge-wb-apply-bgremove" title="仅对差分预览中的立绘（多选时仅选中项）执行去背"><i class="fa-solid fa-scissors"></i> 全部去背</button>
+                            <button type="button" class="menu_button" id="stge-wb-tone-undo" style="display:none;" title="撤销上一次预览立绘的亮度/色温对齐"><i class="fa-solid fa-rotate-left"></i> 撤销对齐</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="stge-wb-block" style="margin-top:8px;">
+                    <div class="stge-block-title stge-sprite-bottom-head">
+                        <div class="stge-sprite-view-tabs">
+                            <button type="button" class="menu_button stge-sprite-view-btn is-active" id="stge-wb-view-preview" data-sprite-view="preview"><i class="fa-solid fa-wand-magic-sparkles"></i> 差分预览 <span id="stge-wb-preview-count">(0)</span></button>
+                            <button type="button" class="menu_button stge-sprite-view-btn" id="stge-wb-view-library" data-sprite-view="library"><i class="fa-solid fa-folder-open"></i> 立绘管理 <span id="stge-wb-library-count"></span></button>
+                        </div>
+                        <div id="stge-wb-preview-tools" class="stge-sprite-bottom-tools">
+                            <button type="button" class="menu_button" id="stge-wb-clear-results" title="清空当前差分预览列表"><i class="fa-solid fa-trash-can"></i> 清空预览</button>
+                            <button type="button" class="menu_button" id="stge-wb-upload-all" title="将差分预览中的立绘（多选时仅选中项）写入目标角色目录"><i class="fa-solid fa-floppy-disk"></i> 写入目录</button>
+                            <button type="button" class="menu_button" id="stge-wb-preview-multiselect" title="开启或关闭差分预览多选模式"><i class="fa-solid fa-square-check"></i> 多选</button>
+                            <button type="button" class="menu_button" id="stge-wb-preview-select-all" style="display:none;" title="全选或取消全选">全选</button>
+                            <button type="button" class="menu_button" id="stge-wb-preview-delete-selected" style="display:none;" title="批量从预览中移除选中的立绘"><i class="fa-solid fa-trash-can"></i> 批量删除</button>
+                        </div>
+                        <div id="stge-wb-library-tools" class="stge-sprite-bottom-tools" style="display:none;">
+                            <input type="text" class="text_pole stge-lib-search" id="stge-wb-lib-search" placeholder="筛选表情/文件名..." />
+                            <button type="button" class="menu_button" id="stge-wb-lib-refresh" title="刷新当前目录立绘"><i class="fa-solid fa-rotate"></i></button>
+                            <label class="menu_button" title="选择本地图片直接上传到当前角色目录（文件名即立绘名）">
+                                <i class="fa-solid fa-upload"></i> 上传入库
+                                <input type="file" id="stge-wb-lib-upload" accept="image/*" multiple hidden />
+                            </label>
+                            <button type="button" class="menu_button" id="stge-wb-lib-multiselect" title="开启或关闭多选模式"><i class="fa-solid fa-square-check"></i> 多选</button>
+                            <button type="button" class="menu_button" id="stge-wb-lib-select-all" style="display:none;" title="全选或取消全选">全选</button>
+                            <button type="button" class="menu_button" id="stge-wb-lib-send-selected" style="display:none;" title="将选中立绘送到差分预览进行二次改图"><i class="fa-solid fa-share-from-square"></i> 送去预览</button>
+                            <button type="button" class="menu_button" id="stge-wb-lib-delete-selected" style="display:none;" title="批量删除选中的磁盘立绘"><i class="fa-solid fa-trash-can"></i> 批量删除</button>
+                        </div>
+                    </div>
+                    <div id="stge-wb-results-grid" class="stge-results-grid">
+                        <div class="stge-empty">点击“批量生成”或导入本地立绘后将在此展示差分预览</div>
+                    </div>
+                    <div id="stge-wb-library-grid" class="stge-results-grid" style="display:none;">
+                        <div class="stge-empty">选择角色目录后将在此展示已有立绘</div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="stge-wb-pane" data-pane="backgrounds">
+                <div class="stge-wb-block stge-scope-bar" style="margin-bottom:8px;">
+                    <div class="stge-row-gap" style="align-items:center;justify-content:space-between;">
+                        <div class="stge-row-gap" style="align-items:center;flex:1;min-width:220px;">
+                            <span class="stge-block-title" style="margin:0;white-space:nowrap;"><i class="fa-solid fa-layer-group"></i> 配置作用域</span>
+                            <select class="text_pole" id="stge-wb-res-scope" style="flex:1;min-width:160px;max-width:300px;"></select>
+                            <span id="stge-wb-res-scope-badge" class="stge-scope-badge">全局默认</span>
+                        </div>
+                        <div class="stge-row-gap" style="align-items:center;">
+                            <button type="button" class="menu_button" id="stge-wb-res-import" title="从其他角色、群聊或全局配置导入背景与音频"><i class="fa-solid fa-file-import"></i> 导入其他角色配置</button>
+                            <button type="button" class="menu_button" id="stge-wb-res-unbind" title="清除当前角色/群聊的独立背景与音频绑定，恢复跟随全局默认" style="display:none;"><i class="fa-solid fa-link-slash"></i> 恢复全局默认</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="stge-wb-grid-2">
+                    <div class="stge-wb-block stge-bg-gen-panel">
+                        <div class="stge-bg-gen-head">
+                            <span class="stge-block-title" style="margin:0;"><i class="fa-solid fa-wand-magic-sparkles"></i> AI 背景生成</span>
+                            <span id="stge-wb-bg-gen-mode" class="stge-bg-mode-badge">文生图</span>
+                        </div>
+                        <div class="stge-bg-dual-preview">
+                            <div class="stge-bg-card">
+                                <div class="stge-bg-card-bar">
+                                    <span class="stge-bg-card-title">参考图 (图生图)</span>
+                                    <div class="stge-bg-card-tools">
+                                        <label class="menu_button stge-slot-btn" title="导入本地参考图"><i class="fa-solid fa-upload"></i><input type="file" id="stge-wb-bg-ref-file" accept="image/*" hidden /></label>
+                                        <button type="button" class="menu_button stge-slot-btn" id="stge-wb-bg-grab-cur" title="抓取当前酒馆背景"><i class="fa-solid fa-image"></i></button>
+                                        <button type="button" class="menu_button stge-slot-btn" id="stge-wb-bg-ref-clear" title="清空参考图"><i class="fa-solid fa-xmark"></i></button>
+                                    </div>
+                                </div>
+                                <div class="stge-bg-slot stge-bg-ref-slot" id="stge-wb-bg-ref-box" title="图生图参考图（支持直接拖入本地图片或右侧缩略图，点击放大/上传）">
+                                    <img id="stge-wb-bg-ref-preview" alt="参考图" style="display:none;" />
+                                    <span id="stge-wb-bg-ref-empty"><i class="fa-solid fa-cloud-arrow-up"></i> 拖入图片或点击上传</span>
+                                </div>
+                            </div>
+                            <div class="stge-bg-card">
+                                <div class="stge-bg-card-bar">
+                                    <span class="stge-bg-card-title">最新生成预览</span>
+                                    <div class="stge-bg-card-tools">
+                                        <button type="button" class="menu_button stge-slot-btn" id="stge-wb-bg-use-result-ref" disabled title="设为左侧参考图"><i class="fa-solid fa-arrow-left"></i></button>
+                                        <button type="button" class="menu_button stge-slot-btn" id="stge-wb-bg-apply-stage" disabled title="临时应用到舞台背景试看"><i class="fa-solid fa-tv"></i></button>
+                                        <button type="button" class="menu_button stge-slot-btn" id="stge-wb-bg-upload-result" disabled title="上传到酒馆背景库"><i class="fa-solid fa-cloud-arrow-up"></i></button>
+                                        <button type="button" class="menu_button stge-slot-btn" id="stge-wb-bg-add-mapping" disabled title="添加到标签映射（保存到本地）"><i class="fa-solid fa-plus"></i></button>
+                                    </div>
+                                </div>
+                                <div class="stge-bg-slot" id="stge-wb-bg-result-box" title="最新生成预览（点击放大）">
+                                    <img id="stge-wb-bg-result-preview" alt="生成预览" style="display:none;" />
+                                    <span id="stge-wb-bg-result-empty">生成后显示在此</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="stge-bg-gen-group">
+                            <div class="stge-bg-gen-row">
+                                <input type="text" class="text_pole" id="stge-wb-bg-gen-tag" placeholder="背景标签 (如 cafe_night)" style="flex:1;min-width:0;" />
+                                <select class="text_pole" id="stge-wb-bg-gen-aspect" style="width:92px;flex-shrink:0;" title="生成画幅比例"><option value="16:9">16:9</option><option value="4:3">4:3</option><option value="1:1">1:1</option><option value="3:4">3:4</option></select>
+                            </div>
+                        <div class="stge-bg-presets-bar" id="stge-wb-bg-style-presets" title="点击将画风提示词拼接/移除到下方画面描述框">
+                            <span class="stge-bg-presets-label"><i class="fa-solid fa-palette"></i> 画风</span>
+                            <button type="button" class="menu_button stge-bg-preset-chip" id="stge-wb-bg-add-style-preset" title="将当前画面描述存为自定义画风预设（或新建画风）" style="border-style:dashed;"><i class="fa-solid fa-plus"></i> 存为画风</button>
+                        </div>
+                        </div>
+                        <div class="stge-bg-presets-bar" id="stge-wb-bg-quick-presets" title="点击快速追加或替换常用提示词/时段描述">
+                            <span class="stge-bg-presets-label"><i class="fa-solid fa-bookmark"></i> 常用/时段</span>
+                            <button type="button" class="menu_button stge-bg-preset-chip" id="stge-wb-bg-variant-chip" title="点击将画面差分提示词拼接/移除到下方描述框">画面差分</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip" data-suffix="day" data-desc="白天晴朗阳光，明亮通透光线">白天晴朗</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip" data-suffix="dusk" data-desc="黄昏夕阳，暖橙色斜阳与长投影">黄昏夕阳</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip" data-suffix="night" data-desc="夜晚灯光夜景，深蓝夜色与灯火氛围">夜晚灯光</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip" data-suffix="rain" data-desc="雨天阴沉，细雨湿润反光与冷色调">雨天阴沉</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip" data-suffix="warm" data-desc="室内暖光，温馨柔和灯光与舒适光影">室内暖光</button>
+                            <button type="button" class="menu_button stge-bg-preset-chip" id="stge-wb-bg-add-quick-preset" title="将当前画面描述存为常用提示词预设（或新建预设）" style="border-style:dashed;"><i class="fa-solid fa-plus"></i> 存为常用</button>
+                        </div>
+                        <textarea class="text_pole" id="stge-wb-bg-gen-prompt" rows="3" placeholder="完整生图提示词（点击上方画风/常用预设会自动拼接到此处，可自由编辑）"></textarea>
+                        <div class="stge-bg-gen-footer">
+                            <span class="stge-hint" style="margin:0;">生成后仅显示在预览区，需手动点击「添加到标签映射」</span>
+                            <div class="stge-row-gap" style="flex-wrap:nowrap;">
+                                <button type="button" class="menu_button" id="stge-wb-gen-bg"><i class="fa-solid fa-wand-magic-sparkles"></i> 生成背景</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="stge-wb-block stge-bg-map-panel">
+                        <div class="stge-block-title">背景标签映射</div>
+                        <div class="stge-row-gap" style="margin-bottom:8px;align-items:center;flex-wrap:wrap;">
+                            <label for="stge-wb-bg-source-mode" style="font-size:12px;opacity:0.9;white-space:nowrap;">背景图片来源模式：</label>
+                            <select id="stge-wb-bg-source-mode" class="text_pole" style="width:auto;min-width:170px;">
+                                <option value="local">仅本地映射 / 酒馆背景</option>
+                                <option value="wallhaven">优先本地，缺失搜 Wallhaven</option>
+                                <option value="safebooru">优先本地，缺失搜 Safebooru</option>
+                                <option value="konachan">优先本地，缺失搜 Konachan</option>
+                                <option value="yandere">优先本地，缺失搜 Yande.re</option>
+                            </select>
+                            <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap;" title="自动搜索时排除人物立绘，优先获取空镜背景">
+                                <input type="checkbox" id="stge-wb-bg-auto-empty-only" checked /> 自动搜空镜
+                            </label>
+                        </div>
+                        <div class="stge-hint">把剧本里的 @bg(标签) 绑定到酒馆背景图或图片 URL。</div>
+                        <div class="stge-row-gap" style="margin-bottom:8px;">
+                            <button class="menu_button" id="stge-wb-add-bg"><i class="fa-solid fa-plus"></i> 添加映射</button>
+                            <button class="menu_button" id="stge-wb-scan-bg"><i class="fa-solid fa-folder-open"></i> 导入酒馆背景</button>
+                            <button class="menu_button" id="stge-wb-upload-bg"><i class="fa-solid fa-file-image"></i> 上传本地图片</button>
+                            <input type="file" id="stge-wb-bg-file-input" accept="image/*" multiple style="display:none;" />
+                            <button class="menu_button" id="stge-wb-clear-bg" title="清空所有背景标签映射"><i class="fa-solid fa-trash-can"></i> 清空</button>
+                        </div>
+                        <datalist id="stge-wb-bg-files-list"></datalist>
+                        <div id="stge-wb-bg-list" class="stge-list-box"></div>
+                    </div>
+                </div>
+                <div class="stge-wb-block stge-bg-current-bar" style="margin-top:8px;">
+                    <div class="stge-row-gap" style="align-items:center;flex-wrap:wrap;gap:8px;">
+                        <div class="stge-bg-mini-thumb" title="当前背景小图预览">
+                            <img id="stge-stage-bg-preview" alt="当前背景" style="display:none;" />
+                            <i id="stge-stage-bg-empty" class="fa-solid fa-image" style="opacity:0.4;font-size:12px;"></i>
+                        </div>
+                        <span class="stge-block-title" style="margin:0;white-space:nowrap;">当前舞台背景</span>
+                        <span class="stge-hint" style="margin:0;white-space:nowrap;">当前标签</span>
+                        <code id="stge-stage-bg-tag" class="stge-stage-tag" title="当前背景在映射中的标签（未入库时显示临时应用标签）">无</code>
+                        <span id="stge-stage-bg-ai-wrap" style="display:none;align-items:center;gap:6px;">
+                            <span class="stge-hint" style="margin:0;white-space:nowrap;">剧情要求</span>
+                            <code id="stge-stage-bg-ai-tag" class="stge-stage-tag" title="当前剧情脚本中 AI 输出的原始背景标签">无</code>
+                        </span>
+                        <div style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+                            <button type="button" class="menu_button stge-stage-fav-btn" id="stge-stage-bg-fav" style="width:auto;" title="永久收藏当前背景并绑定到当前 AI 输出标签（跟随上方配置作用域）"><i class="fa-solid fa-star"></i> 收藏到映射</button>
+                            <label class="menu_button" style="width:auto;margin:0;" title="上传本地图片替换当前背景">
+                                <i class="fa-solid fa-upload"></i> 上传
+                                <input type="file" id="stge-stage-bg-upload" accept="image/*" hidden />
+                            </label>
+                            <button type="button" class="menu_button stge-stage-mini-btn stge-stage-refresh-btn" title="刷新当前背景状态"><i class="fa-solid fa-rotate"></i></button>
+                        </div>
+                    </div>
+                </div>
+                <div class="stge-wb-block" style="margin-top:8px;">
+                    <div class="stge-block-title"><i class="fa-solid fa-images"></i> 在线背景搜索与收藏</div>
+                    <div class="stge-hint">搜索横屏空镜背景，支持点击放大预览、设为 AI 图生图参考图，点击「应用」直接设为当前舞台背景，或「收藏」永久保存到本地并加入上方背景标签映射。</div>
+                    <div class="stge-row-gap" style="margin-bottom:8px;flex-wrap:wrap;align-items:center;">
+                        <select id="stge-wb-pic-provider" class="text_pole" style="width:auto;min-width:112px;" title="图库来源">
+                            <option value="wallhaven">Wallhaven 壁纸</option>
+                            <option value="safebooru">Safebooru 空镜</option>
+                            <option value="konachan">Konachan 壁纸</option>
+                            <option value="yandere">Yande.re 原画</option>
+                        </select>
+                        <input type="text" id="stge-wb-pic-search-input" class="text_pole" placeholder="输入英文场景词，如 classroom, cafe, street, sunset..." style="flex:1;min-width:130px;" />
+                        <select id="stge-wb-pic-cat" class="text_pole" style="width:auto;min-width:96px;" title="图库分类">
+                            <option value="010">仅动漫 (Anime)</option>
+                            <option value="110">动漫 + 常规</option>
+                        </select>
+                        <select id="stge-wb-pic-ratio" class="text_pole" style="width:auto;min-width:100px;" title="画幅比例">
+                            <option value="16x9,16x10">横屏 16:9 / 16:10</option>
+                            <option value="all">全部横图</option>
+                        </select>
+                        <select id="stge-wb-pic-sort" class="text_pole" style="width:auto;min-width:84px;" title="排序方式">
+                            <option value="favorites">收藏最多</option>
+                            <option value="relevance">相关度</option>
+                            <option value="views">浏览最多</option>
+                            <option value="toplist">热门榜单</option>
+                        </select>
+                        <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap;" title="自动排除 -girl -boy -woman -man -portrait -character">
+                            <input type="checkbox" id="stge-wb-pic-empty-only" checked /> 只看空镜
+                        </label>
+                        <button type="button" class="menu_button" id="stge-wb-pic-search-btn" style="width:auto;white-space:nowrap;"><i class="fa-solid fa-magnifying-glass"></i> 搜索背景</button>
+                    </div>
+                    <div id="stge-wb-pic-search-results" class="stge-list-box" style="max-height:380px;"><div class="stge-empty">输入英文场景关键词搜索 Wallhaven 横屏空镜背景</div></div>
+                </div>
+            </section>
+
+            <section class="stge-wb-pane" data-pane="audio">
+                <div class="stge-wb-block stge-scope-bar" style="margin-bottom:8px;">
+                    <div class="stge-row-gap" style="align-items:center;justify-content:space-between;">
+                        <div class="stge-row-gap" style="align-items:center;flex:1;min-width:220px;">
+                            <span class="stge-block-title" style="margin:0;white-space:nowrap;"><i class="fa-solid fa-layer-group"></i> 配置作用域</span>
+                            <select class="text_pole" id="stge-wb-audio-scope" style="flex:1;min-width:160px;max-width:300px;"></select>
+                            <span id="stge-wb-audio-scope-badge" class="stge-scope-badge">全局默认</span>
+                        </div>
+                        <div class="stge-row-gap" style="align-items:center;">
+                            <button type="button" class="menu_button" id="stge-wb-audio-import" title="从其他角色、群聊或全局配置导入背景与音频"><i class="fa-solid fa-file-import"></i> 导入其他角色配置</button>
+                            <button type="button" class="menu_button" id="stge-wb-audio-unbind" title="清除当前角色/群聊的独立背景与音频绑定，恢复跟随全局默认" style="display:none;"><i class="fa-solid fa-link-slash"></i> 恢复全局默认</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="stge-stage-grid" style="margin-bottom:8px;">
+                    <div class="stge-wb-block stge-stage-card">
+                        <div class="stge-stage-card-head">
+                            <div class="stge-block-title" style="margin:0;"><i class="fa-solid fa-music"></i> 当前音乐 (BGM)</div>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                <span id="stge-stage-bgm-status" class="stge-stage-badge">未播放</span>
+                                <button type="button" class="menu_button stge-stage-mini-btn stge-stage-refresh-btn" title="刷新当前舞台状态"><i class="fa-solid fa-rotate"></i></button>
+                            </div>
+                        </div>
+                        <div id="stge-stage-bgm-meta" class="stge-stage-meta-line">当前无活跃音频</div>
+                        <div class="stge-row-gap" style="align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span class="stge-hint" style="margin:0;white-space:nowrap;">当前标签</span>
+                            <code id="stge-stage-bgm-tag" class="stge-stage-tag" title="当前播放音频在映射中的标签">无</code>
+                            <span id="stge-stage-bgm-ai-wrap" style="display:none;align-items:center;gap:5px;">
+                                <span class="stge-hint" style="margin:0;white-space:nowrap;">剧情要求</span>
+                                <code id="stge-stage-bgm-ai-tag" class="stge-stage-tag" title="剧情脚本中 AI 输出的原始 @bgm 标签">无</code>
+                            </span>
+                        </div>
+                        <div class="stge-row-gap">
+                            <button type="button" class="menu_button" id="stge-stage-bgm-reroll" style="width:auto;"><i class="fa-solid fa-shuffle"></i> 换一首</button>
+                            <button type="button" class="menu_button stge-stage-fav-btn" id="stge-stage-bgm-fav" style="width:auto;" title="收藏并添加到音频标签映射"><i class="fa-solid fa-star"></i> 添加到映射</button>
+                            <button type="button" class="menu_button" id="stge-stage-bgm-go-search" style="width:auto;" title="将当前音乐标签带入下方搜索框并一键搜索"><i class="fa-solid fa-magnifying-glass"></i> 去搜索</button>
+                            <button type="button" class="menu_button" id="stge-stage-bgm-stop" style="width:auto;"><i class="fa-solid fa-stop"></i> 停止</button>
+                        </div>
+                    </div>
+
+                    <div class="stge-wb-block stge-stage-card">
+                        <div class="stge-stage-card-head">
+                            <div class="stge-block-title" style="margin:0;"><i class="fa-solid fa-wind"></i> 当前环境音 (AMB)</div>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                <span id="stge-stage-amb-status" class="stge-stage-badge">未播放</span>
+                                <button type="button" class="menu_button stge-stage-mini-btn stge-stage-refresh-btn" title="刷新当前舞台状态"><i class="fa-solid fa-rotate"></i></button>
+                            </div>
+                        </div>
+                        <div id="stge-stage-amb-meta" class="stge-stage-meta-line">当前无活跃音频</div>
+                        <div class="stge-row-gap" style="align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span class="stge-hint" style="margin:0;white-space:nowrap;">当前标签</span>
+                            <code id="stge-stage-amb-tag" class="stge-stage-tag" title="当前播放环境音在映射中的标签">无</code>
+                            <span id="stge-stage-amb-ai-wrap" style="display:none;align-items:center;gap:5px;">
+                                <span class="stge-hint" style="margin:0;white-space:nowrap;">剧情要求</span>
+                                <code id="stge-stage-amb-ai-tag" class="stge-stage-tag" title="剧情脚本中 AI 输出的原始 @amb 标签">无</code>
+                            </span>
+                        </div>
+                        <div class="stge-row-gap">
+                            <button type="button" class="menu_button" id="stge-stage-amb-reroll" style="width:auto;"><i class="fa-solid fa-shuffle"></i> 换一个</button>
+                            <button type="button" class="menu_button stge-stage-fav-btn" id="stge-stage-amb-fav" style="width:auto;" title="收藏并添加到音频标签映射"><i class="fa-solid fa-star"></i> 添加到映射</button>
+                            <button type="button" class="menu_button" id="stge-stage-amb-go-search" style="width:auto;" title="将当前环境音标签带入下方搜索框并一键搜索"><i class="fa-solid fa-magnifying-glass"></i> 去搜索</button>
+                            <button type="button" class="menu_button" id="stge-stage-amb-stop" style="width:auto;"><i class="fa-solid fa-stop"></i> 停止</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="stge-wb-grid-2">
+                    <div class="stge-wb-block">
+                        <div class="stge-block-title">三轨音频标签池</div>
+                    <div class="stge-row-gap" style="margin-bottom:8px;align-items:center;">
+                        <label for="stge-wb-audio-source-mode" style="font-size:12px;opacity:0.9;white-space:nowrap;"><span id="stge-wb-audio-mode-label">当前音轨 (BGM) 音源模式</span>：</label>
+                        <select id="stge-wb-audio-source-mode" class="text_pole" style="width:auto;min-width:100px;">
+                            <option value="pool">本地标签池</option>
+                            <option value="netease">网易云接口</option>
+                            <option value="freesound">Freesound 音效库</option>
+                        </select>
+                    </div>
+                    <div class="stge-hint">同一标签添加多条音频 URL 时，播放会自动随机轮换且不连播同一首。</div>
+                    <div class="stge-subtabs" id="stge-wb-audio-tabs">
+                        <button class="menu_button stge-subtab is-active" data-channel="bgm">BGM 背景音乐</button>
+                        <button class="menu_button stge-subtab" data-channel="amb">AMB 环境音</button>
+                        <button class="menu_button stge-subtab" data-channel="sfx">SFX 音效</button>
+                    </div>
+                    <div class="stge-row-gap" style="margin-bottom:8px;">
+                        <button class="menu_button" id="stge-wb-add-audio"><i class="fa-solid fa-plus"></i> 添加音频</button>
+                        <button class="menu_button" id="stge-wb-upload-audio"><i class="fa-solid fa-file-audio"></i> 上传本地音频</button>
+                        <input type="file" id="stge-wb-audio-file-input" accept="audio/*" multiple style="display:none;" />
+                        <button class="menu_button" id="stge-wb-stop-preview"><i class="fa-solid fa-stop"></i> 停止试听</button>
+                    </div>
+                    <datalist id="stge-wb-audio-tags-bgm"></datalist>
+                    <datalist id="stge-wb-audio-tags-amb"></datalist>
+                    <datalist id="stge-wb-audio-tags-sfx"></datalist>
+                    <div id="stge-wb-audio-list" class="stge-list-box"></div>
+                    </div>
+                    <div class="stge-wb-block">
+                        <div class="stge-stage-card-head" style="margin-bottom:4px;">
+                            <div class="stge-block-title" style="margin:0;">在线音频搜索与收藏</div>
+                            <span id="stge-wb-audio-search-target" class="stge-scope-badge">目标：BGM</span>
+                        </div>
+                        <div class="stge-hint">搜索结果可试听、直接应用到当前音轨，或收藏到本地并绑定到左侧当前音轨。</div>
+                        <div class="stge-row-gap" style="margin-bottom:8px;flex-wrap:wrap;">
+                            <select id="stge-wb-audio-search-provider" class="text_pole" style="width:auto;min-width:120px;">
+                                <option value="netease">网易云曲库</option>
+                                <option value="freesound">Freesound 音效库</option>
+                            </select>
+                            <input type="text" id="stge-wb-audio-search-input" class="text_pole" placeholder="输入曲名 / 英文音效词..." style="flex:1;min-width:140px;" />
+                            <button class="menu_button" id="stge-wb-audio-search-btn"><i class="fa-solid fa-magnifying-glass"></i> 搜索</button>
+                        </div>
+                        <div class="stge-row-gap" style="margin-bottom:8px;align-items:center;">
+                            <label for="stge-wb-audio-search-tag" style="font-size:12px;opacity:0.85;white-space:nowrap;">绑定标签名：</label>
+                            <input type="text" id="stge-wb-audio-search-tag" class="text_pole" placeholder="留空则默认用搜索词/音频名" style="flex:1;" />
+                        </div>
+                        <div id="stge-wb-sfx-filter-row" class="stge-row-gap" style="margin-bottom:8px;align-items:center;flex-wrap:nowrap;gap:4px;display:none;">
+                            <label style="font-size:12px;opacity:0.85;white-space:nowrap;flex-shrink:0;">时长(s):</label>
+                            <input type="number" id="stge-wb-sfx-min-dur" class="text_pole" min="0" step="0.5" placeholder="最短" style="width:70px;min-width:0;flex-shrink:0;padding:4px 5px;" />
+                            <span style="font-size:12px;opacity:0.7;flex-shrink:0;">~</span>
+                            <input type="number" id="stge-wb-sfx-max-dur" class="text_pole" min="0" step="0.5" placeholder="最长" style="width:70px;min-width:0;flex-shrink:0;padding:4px 5px;" />
+                            <select id="stge-wb-sfx-mode" class="text_pole" style="flex:1;min-width:0;padding:4px 4px;" title="未填自定义秒数时的默认时长范围">
+                                <option value="oneshot">短音效(0.1~8s)</option>
+                                <option value="loop">长音效(1.2~30s)</option>
+                                <option value="any">不限时长</option>
+                            </select>
+                            <select id="stge-wb-sfx-sort" class="text_pole" style="width:auto;min-width:74px;flex-shrink:0;padding:4px 4px;" title="排序方式">
+                                <option value="score">相关度</option>
+                                <option value="downloads_desc">下载最多</option>
+                                <option value="rating_desc">评分最高</option>
+                                <option value="duration_asc">时长↑</option>
+                                <option value="duration_desc">时长↓</option>
+                            </select>
+                        </div>
+                        <div id="stge-wb-audio-search-results" class="stge-list-box"><div class="stge-empty">输入关键词搜索 BGM、环境音或音效</div></div>
+                    </div>
+                </div>
+            </section>
+            <section class="stge-wb-pane" data-pane="tts">
+                <div class="stge-wb-grid-2 stge-tts-top-grid">
+                    <div class="stge-wb-block">
+                        <div class="stge-row-gap" style="justify-content:space-between;align-items:center;margin-bottom:4px;flex-wrap:wrap;gap:8px;">
+                            <div class="stge-block-title" style="margin-bottom:0;">角色音色绑定</div>
+                            <label class="checkbox_label" style="margin:0;">
+                                <input type="checkbox" id="stge-wb-dialogue-color-enabled" />
+                                <span>启用台词染色</span>
+                            </label>
+                        </div>
+                        <div class="stge-hint">按角色名统一保存，单聊与任意群聊自动共用</div>
+                        <div class="stge-row-gap stge-thought-color-bar" style="align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+                            <span class="stge-tts-speed-label">内心独白统一颜色</span>
+                            <input type="color" id="stge-wb-thought-color" class="stge-tts-color-input" title="内心独白文字颜色" />
+                            <button type="button" class="menu_button stge-thought-color-reset" id="stge-wb-thought-color-reset" title="恢复默认独白颜色">恢复默认</button>
+                        </div>
+                        <div class="stge-row-gap" style="margin-bottom:8px;align-items:center;flex-wrap:wrap;">
+                            <button class="menu_button" id="stge-wb-add-tts-row"><i class="fa-solid fa-plus"></i> 添加角色</button>
+                            <button class="menu_button" id="stge-wb-grab-tts-chars"><i class="fa-solid fa-users"></i> 抓取当前聊天角色</button>
+                            <input type="text" class="text_pole stge-tts-search" id="stge-wb-tts-search" placeholder="筛选角色名..." />
+                        </div>
+                        <div id="stge-wb-tts-list" class="stge-list-box"></div>
+                    </div>
+                    <div class="stge-tts-side-stack">
+<div class="stge-wb-block">
+                        <div class="stge-row-gap" style="justify-content:space-between;align-items:center;margin-bottom:4px;flex-wrap:wrap;gap:8px;">
+                            <div class="stge-block-title" style="margin-bottom:0;">TTS 引擎设置</div>
+                            <label class="checkbox_label" style="margin:0;">
+                                <input type="checkbox" id="stge-wb-tts-enabled" />
+                                <span>启用 TTS</span>
+                            </label>
+                        </div>
+                        <div class="stge-row-gap" style="align-items:flex-end;flex-wrap:wrap;margin-bottom:6px;">
+                            <div class="stge-field" style="flex:1;min-width:190px;margin-bottom:0;">
+                                <label>语音生成模式</label>
+                                <select class="text_pole" id="stge-wb-tts-gen-mode">
+                                    <option value="stream_preload" selected>抢跑生成</option>
+                                    <option value="n_plus_1">N+1 生成</option>
+                                    <option value="manual">手动生成</option>
+                                </select>
+                            </div>
+                            <label class="checkbox_label" style="margin:0 0 6px 0;white-space:nowrap;">
+                                <input type="checkbox" id="stge-wb-tts-persist" />
+                                <span>持久保存语音</span>
+                            </label>
+                        </div>
+                        <div class="stge-row-gap" style="align-items:flex-end;flex-wrap:wrap;margin-bottom:6px;">
+                            <div class="stge-field" style="flex:1;min-width:160px;margin-bottom:0;">
+                                <label style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><span>默认引擎</span><span id="stge-wb-tts-provider-badge" class="stge-hint" style="margin:0;font-weight:normal;">当前：酒馆内置 TTS</span></label>
+                                <select class="text_pole" id="stge-wb-tts-provider">
+                                    <option value="st_builtin">酒馆内置 TTS</option>
+                                    <option value="openai">OpenAI TTS</option>
+                                    <option value="fish_audio">Fish Audio</option>
+                                    <option value="gpt_sovits">GPT-SoVITS 本地接口</option>
+                                </select>
+                            </div>
+                            <div class="stge-field" style="width:130px;margin-bottom:0;" title="内存中最多保留的临时语音 Blob URL 数量（5~300），超出后自动回收最久未使用的缓存">
+                                <label>缓存上限 (条)</label>
+                                <input type="number" class="text_pole" id="stge-wb-tts-cache-limit" min="5" max="300" step="1" value="40" />
+                            </div>
+                        </div>
+                        <div class="stge-field" data-tts-provider="openai" style="display:none;"><label>OpenAI TTS URL / Key</label><input type="text" class="text_pole" id="stge-wb-tts-oai-url" placeholder="https://api.openai.com/v1/audio/speech" /><input type="password" class="text_pole" id="stge-wb-tts-oai-key" placeholder="API Key" /></div>
+                        <div class="stge-field" data-tts-provider="fish_audio" style="display:none;"><label>Fish Audio URL / Key</label><input type="text" class="text_pole" id="stge-wb-tts-fish-url" placeholder="https://api.fish.audio/v1/tts" /><input type="password" class="text_pole" id="stge-wb-tts-fish-key" placeholder="API Key" /></div>
+                        <div class="stge-field" data-tts-provider="gpt_sovits" style="display:none;"><label>GPT-SoVITS URL</label><input type="text" class="text_pole" id="stge-wb-tts-sovits-url" placeholder="http://127.0.0.1:9880 或 http://127.0.0.1:9880/tts" /></div>
+                        <div class="stge-field" data-tts-provider="gpt_sovits" style="display:none;">
+                            <label>默认参考音频路径</label>
+                            <div class="stge-row-gap" style="width:100%;">
+                                <input type="text" class="text_pole" id="stge-wb-tts-sovits-ref-audio" style="flex:1;" placeholder="本地路径或点击右侧上传 (如 ref_audios/xxx.wav)" />
+                                <button type="button" class="menu_button" id="stge-wb-tts-sovits-ref-pick-lib" title="从酒馆本地参考音频库选择"><i class="fa-solid fa-hard-drive"></i></button>
+                                <button type="button" class="menu_button" id="stge-wb-tts-sovits-ref-upload" title="上传到 GPT-SoVITS ref_audios"><i class="fa-solid fa-upload"></i> 上传</button>
+                                <input type="file" id="stge-wb-tts-sovits-ref-file" accept="audio/*" style="display:none;" />
+                            </div>
+                        </div>
+                        <div class="stge-field" data-tts-provider="gpt_sovits" style="display:none;">
+                            <label>默认参考文本 (prompt_text)</label>
+                            <input type="text" class="text_pole" id="stge-wb-tts-sovits-prompt-text" placeholder="参考音频里说的话（建议填写）" />
+                        </div>
+                        <div class="stge-row-gap" data-tts-provider="gpt_sovits" style="display:none;align-items:flex-end;flex-wrap:wrap;margin-bottom:6px;">
+                            <div class="stge-field" style="flex:1;min-width:120px;margin-bottom:0;">
+                                <label>参考语种</label>
+                                <select class="text_pole" id="stge-wb-tts-sovits-prompt-lang">
+                                    <option value="zh">中文 (zh)</option>
+                                    <option value="all_zh">纯中文 (all_zh)</option>
+                                    <option value="ja">日文 (ja)</option>
+                                    <option value="all_ja">纯日文 (all_ja)</option>
+                                    <option value="en">英文 (en)</option>
+                                    <option value="yue">粤语 (yue)</option>
+                                    <option value="ko">韩文 (ko)</option>
+                                    <option value="auto">自动 (auto)</option>
+                                </select>
+                            </div>
+                            <div class="stge-field" style="flex:1;min-width:120px;margin-bottom:0;">
+                                <label>合成语种</label>
+                                <select class="text_pole" id="stge-wb-tts-sovits-text-lang">
+                                    <option value="auto">自动 (auto)</option>
+                                    <option value="zh">中英混 (zh)</option>
+                                    <option value="all_zh">纯中文 (all_zh)</option>
+                                    <option value="ja">日英混 (ja)</option>
+                                    <option value="all_ja">纯日文 (all_ja)</option>
+                                    <option value="en">英文 (en)</option>
+                                    <option value="yue">粤语 (yue)</option>
+                                    <option value="ko">韩文 (ko)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                
+                    <div class="stge-wb-block stge-tts-lib-block">
+                        <details class="stge-clipper-library" open>
+                        <summary class="stge-tts-section-head"><span><i class="fa-solid fa-hard-drive"></i> 酒馆本地参考音频库 (<span id="stge-clip-library-count">0</span>)</span></summary>
+                        <div class="stge-clipper-lib-toolbar">
+                            <input type="text" class="text_pole stge-clipper-lib-search" id="stge-clip-lib-search" placeholder="搜索文件名或台词…" />
+                            <select class="text_pole stge-clipper-lib-lang" id="stge-clip-lib-lang">
+                                <option value="">全部语种</option>
+                            </select>
+                            <button type="button" class="menu_button" id="stge-clip-lib-verify" title="检查库内记录在酒馆本地磁盘上是否真实存在"><i class="fa-solid fa-magnifying-glass"></i> 检查文件</button>
+                            <button type="button" class="menu_button" id="stge-clip-lib-clean" title="清理已丢失文件的无效记录" style="display:none;"><i class="fa-solid fa-broom"></i> 清理失效</button>
+                        </div>
+                        <div class="stge-clipper-lib-list" id="stge-clip-library-list"></div>
+                    </details>
+                    </div>
+                </div>
+                </div>
+                <div class="stge-wb-block stge-clipper-block" id="stge-wb-tts-clipper">
+                    <div class="stge-row-gap" style="justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px;">
+                        <div class="stge-block-title" style="margin-bottom:0;"><i class="fa-solid fa-scissors"></i> 音频剪辑</div>
+                        <span class="stge-hint" style="margin:0;">支持常见音频/视频（MP4/WebM/MP3/WAV/M4A），裁出 3.5–5s 后一键导入上方音色</span>
+                    </div>
+                    <div class="stge-clipper-drop" id="stge-clip-drop">
+                        <div class="stge-row-gap" style="align-items:center;flex-wrap:wrap;gap:8px;">
+                            <button type="button" class="menu_button" id="stge-clip-pick"><i class="fa-solid fa-folder-open"></i> 导入音频 / 视频</button>
+                            <input type="file" id="stge-clip-file" accept="audio/*,video/*" style="display:none;" />
+                            <span class="stge-clipper-file-info" id="stge-clip-file-info">未加载文件（可点击按钮或拖拽文件至此）</span>
+                        </div>
+                    </div>
+                    <div id="stge-clip-workspace" style="display:none;margin-top:8px;">
+                        <div class="stge-clipper-toolbar">
+                            <button type="button" class="menu_button" id="stge-clip-play"><i class="fa-solid fa-play"></i> 试听</button>
+                            <button type="button" class="menu_button" id="stge-clip-cut" title="删除当前选中的中间片段，并用 15ms 交叉淡化平滑拼接前后两段" disabled><i class="fa-solid fa-scissors"></i> 修剪</button>
+                            <button type="button" class="menu_button" id="stge-clip-undo" title="撤销上一步剪辑" disabled><i class="fa-solid fa-rotate-left"></i> 撤销</button>
+                            <button type="button" class="menu_button" id="stge-clip-reset" title="恢复为刚导入时的原始音频" disabled><i class="fa-solid fa-clock-rotate-left"></i> 还原</button>
+                            <label class="checkbox_label stge-clipper-chk"><input type="checkbox" id="stge-clip-loop" checked /><span>循环</span></label>
+                            <span class="stge-clipper-time" id="stge-clip-time-badge">00:00.00 → 00:00.00 (0.00s)</span>
+                            <span class="stge-clipper-dur-hint" id="stge-clip-dur-hint"></span>
+                            <div class="stge-clipper-zoom-wrap">
+                                <span class="stge-hint" style="margin:0;">缩放</span>
+                                <input type="range" id="stge-clip-zoom" min="0" max="100" value="0" />
+                                <button type="button" class="menu_button" id="stge-clip-zoom-fit" title="显示全段">适应全部</button>
+                            </div>
+                        </div>
+                        <div class="stge-clipper-canvas-wrap">
+                            <canvas id="stge-clip-canvas" class="stge-clipper-canvas"></canvas>
+                        </div>
+                        <input type="range" id="stge-clip-scroll" class="stge-clipper-scroll" min="0" max="0" value="0" disabled />
+                        <div class="stge-hint" style="margin:2px 0 8px 0;">操作：拖两侧手柄微调选区 · 空白处拖拽新建选区 · 滚轮缩放 · 拖顶部时间尺或 Shift+滚轮平移</div>
+                        <div class="stge-row-gap" style="align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+                            <label class="checkbox_label stge-clipper-chk" title="将选区峰值拉齐至 -1 dBFS，避免音量过小"><input type="checkbox" id="stge-clip-normalize" checked /><span>音量归一化</span></label>
+                            <label class="checkbox_label stge-clipper-chk" title="首尾各加 15ms 平滑渐变，防止切口咔哒声"><input type="checkbox" id="stge-clip-fade" checked /><span>首尾淡入淡出 (15ms)</span></label>
+                            <span class="stge-hint" style="margin:0;">导出格式：单声道 16-bit PCM WAV</span>
+                        </div>
+                        <div class="stge-clipper-bind-row">
+                            <div class="stge-field" style="flex:0 0 180px;margin-bottom:0;">
+                                <label>绑定到角色</label>
+                                <select class="text_pole" id="stge-clip-speaker"></select>
+                            </div>
+                            <div class="stge-field" id="stge-clip-new-speaker-wrap" style="flex:0 0 140px;margin-bottom:0;">
+                                <label style="visibility:hidden;">新角色</label>
+                                <input type="text" class="text_pole" id="stge-clip-new-speaker" placeholder="输入新角色名" style="display:none;" />
+                            </div>
+                            <div class="stge-field" style="flex:1;min-width:180px;margin-bottom:0;">
+                                <label>参考文本（手填这句台词，建议填写）</label>
+                                <input type="text" class="text_pole" id="stge-clip-prompt-text" placeholder="听选区后输入对应台词文本…" />
+                            </div>
+                            <div class="stge-field" style="flex:0 0 128px;margin-bottom:0;">
+                                <label>参考语种</label>
+                                <select class="text_pole" id="stge-clip-prompt-lang"></select>
+                            </div>
+                        </div>
+                        <div class="stge-row-gap" style="align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px;">
+                            <span class="stge-clipper-status" id="stge-clip-status"></span>
+                            <div class="stge-row-gap" style="gap:8px;">
+                                <button type="button" class="menu_button" id="stge-clip-download"><i class="fa-solid fa-download"></i> 仅下载 WAV</button>
+                                <button type="button" class="menu_button" id="stge-clip-save-local" title="保存到酒馆本地目录，切换任意 TTS 接口均可复用"><i class="fa-solid fa-floppy-disk"></i> 存到本地库</button>
+                                <button type="button" class="menu_button stge-clipper-import-btn" id="stge-clip-import"><i class="fa-solid fa-cloud-arrow-up"></i> 裁剪并导入音色</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="stge-wb-pane" data-pane="api">
+                <div class="stge-wb-grid-2">
+                    <div class="stge-wb-block">
+                        <div class="stge-block-title">剧情 CG</div>
+                        <label class="checkbox_label">
+                            <input type="checkbox" id="stge-wb-cg-enabled" />
+                            <span>启用动态剧情 CG</span>
+                        </label>
+                        <div class="stge-row-gap">
+                            <div class="stge-field" style="flex:1;"><label>触发策略</label>
+                                <select class="text_pole" id="stge-wb-cg-mode">
+                                    <option value="confirm">点击确认生成</option>
+                                    <option value="auto">流式抢跑自动生成</option>
+                                </select>
+                            </div>
+                            <div class="stge-field" style="flex:1;"><label>冷却秒数</label><input type="number" class="text_pole" id="stge-wb-cg-cd" min="0" max="600" /></div>
+                        </div>
+                        <div class="stge-field"><label>CG 画风前缀（可清空）</label><textarea class="text_pole" id="stge-wb-cg-style" rows="2" placeholder="留空则不拼接画风前缀"></textarea></div>
+                        <div class="stge-field">
+                            <div class="stge-row-gap" style="justify-content:space-between;align-items:center;">
+                                <label style="margin:0;">CG 提示词拼接模板</label>
+                                <div class="stge-row-gap" style="gap:6px;align-items:center;">
+                                    <button type="button" class="menu_button" id="stge-wb-cg-preview-prompt-btn" style="padding:2px 8px;font-size:0.8em;" title="弹窗查看完整提示词示例"><i class="fa-solid fa-eye"></i> 查看完整提示词</button>
+                                    <button type="button" class="menu_button" id="stge-wb-cg-reset-tpl" style="padding:2px 8px;font-size:0.8em;" title="恢复默认拼接模板">恢复默认</button>
+                                </div>
+                            </div>
+                            <textarea class="text_pole" id="stge-wb-cg-prompt-template" rows="2" placeholder="{{style}}。{{chars}}。{{bg}}。场景画面：{{desc}}"></textarea>
+                            <span class="stge-hint">可用占位符：<code>{{style}}</code> 画风、<code>{{chars}}</code> 登场角色、<code>{{bg}}</code> 背景参考、<code>{{desc}}</code> 画面描述（另支持纯名 <code>{{chars_names}}</code> / <code>{{bg_tag}}</code>）</span>
+                        </div>
+                    </div>
+
+                    <div class="stge-wb-block stge-stage-card">
+                        <div class="stge-stage-card-head">
+                            <div class="stge-block-title" style="margin:0;"><i class="fa-solid fa-image"></i> 当前剧情 CG</div>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                <span id="stge-stage-cg-slot" class="stge-hint" style="margin:0;">未绑定楼层</span>
+                                <span id="stge-stage-cg-status" class="stge-stage-badge">无 CG</span>
+                                <button type="button" class="menu_button stge-stage-mini-btn stge-stage-refresh-btn" title="刷新当前 CG 状态"><i class="fa-solid fa-rotate"></i></button>
+                            </div>
+                        </div>
+                        <div class="stge-stage-preview-box">
+                            <img id="stge-stage-cg-preview" alt="当前 CG 预览" style="display:none;" />
+                            <span id="stge-stage-cg-empty" class="stge-hint" style="margin:0;">当前无活跃 CG</span>
+                        </div>
+                        <div class="stge-field" style="margin:0;">
+                            <label for="stge-stage-cg-desc">CG 画面描述（修改后点击「按此描述重绘」更新当前槽位）</label>
+                            <textarea class="text_pole" id="stge-stage-cg-desc" rows="2" placeholder="当前 CG 的画面描述..."></textarea>
+                        </div>
+                        <div class="stge-row-gap" style="flex-wrap:wrap;">
+                            <button type="button" class="menu_button" id="stge-stage-cg-toggle" style="width:auto;"><i class="fa-solid fa-eye-slash"></i> 隐藏 CG</button>
+                            <button type="button" class="menu_button" id="stge-stage-cg-retry" style="width:auto;"><i class="fa-solid fa-arrows-rotate"></i> 按此描述重绘</button>
+                            <button type="button" class="menu_button" id="stge-stage-cg-album-toggle" style="width:auto;"><i class="fa-solid fa-images"></i> 从相册替换</button>
+                            <label class="menu_button" style="width:auto;margin:0;" title="导入本地图片替换当前 CG">
+                                <i class="fa-solid fa-upload"></i> 导入
+                                <input type="file" id="stge-stage-cg-upload" accept="image/*" hidden />
+                            </label>
+                        </div>
+                        <div id="stge-stage-cg-album-picker" class="stge-stage-results" style="display:none;"></div>
+                    </div>
+                </div>
+
+                <div class="stge-wb-grid-2" style="margin-top:8px;">
+                    <div class="stge-wb-block">
+                        <div class="stge-block-title">剧情 CG 专属生图后端</div>
+                        <div class="stge-field">
+                            <label>CG 后端类型</label>
+                            <select class="text_pole" id="stge-wb-cg-img-provider">
+                                <option value="openai_edit">OpenAI Images Edit</option>
+                                <option value="gemini">Google Gemini 图像接口</option>
+                                <option value="sd_webui">SD WebUI Img2Img</option>
+                                <option value="comfyui">ComfyUI API</option>
+                            </select>
+                        </div>
+                        <div class="stge-field" data-cg-img-provider="openai_edit"><label>CG OpenAI Base URL / Model / Key</label>
+                            <input type="text" class="text_pole" id="stge-wb-cg-oai-base" placeholder="https://api.openai.com/v1" />
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="text" class="text_pole" id="stge-wb-cg-oai-model" placeholder="gpt-image-1" style="flex:1;" />
+                                <button type="button" class="menu_button" id="stge-wb-cg-oai-fetch-models" title="拉取模型列表" style="white-space:nowrap;"><i class="fa-solid fa-arrows-rotate"></i> 拉取模型</button>
+                            </div>
+                            <select class="text_pole" id="stge-wb-cg-oai-model-select" style="display:none;"></select>
+                            <input type="password" class="text_pole" id="stge-wb-cg-oai-key" placeholder="API Key" />
+                        </div>
+                        <div class="stge-field" data-cg-img-provider="gemini"><label>CG Gemini Model / Key</label>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="text" class="text_pole" id="stge-wb-cg-gem-model" placeholder="gemini-2.5-flash-image-preview" style="flex:1;" />
+                                <button type="button" class="menu_button" id="stge-wb-cg-gem-fetch-models" title="拉取模型列表" style="white-space:nowrap;"><i class="fa-solid fa-arrows-rotate"></i> 拉取模型</button>
+                            </div>
+                            <select class="text_pole" id="stge-wb-cg-gem-model-select" style="display:none;"></select>
+                            <input type="password" class="text_pole" id="stge-wb-cg-gem-key" placeholder="Gemini API Key" />
+                        </div>
+                        <div class="stge-field" data-cg-img-provider="sd_webui"><label>CG SD WebUI Base URL</label>
+                            <input type="text" class="text_pole" id="stge-wb-cg-sd-url" placeholder="http://127.0.0.1:7860" />
+                        </div>
+                        <div class="stge-field" data-cg-img-provider="comfyui"><label>CG ComfyUI URL & Workflow JSON</label>
+                            <input type="text" class="text_pole" id="stge-wb-cg-comfy-url" placeholder="http://127.0.0.1:8188" />
+                            <textarea class="text_pole" id="stge-wb-cg-comfy-wf" rows="3" placeholder="占位符 {{PROMPT}} / {{REF_IMAGE}}"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="stge-wb-block">
+                        <div class="stge-block-title">立绘生图后端</div>
+                        <div class="stge-field">
+                            <label>后端类型</label>
+                            <select class="text_pole" id="stge-wb-img-provider">
+                                <option value="openai_edit">OpenAI Images Edit</option>
+                                <option value="gemini">Google Gemini 图像接口</option>
+                                <option value="sd_webui">SD WebUI Img2Img</option>
+                                <option value="comfyui">ComfyUI API</option>
+                            </select>
+                        </div>
+                        <div class="stge-field" data-img-provider="openai_edit"><label>OpenAI Base URL / Model / Key</label>
+                            <input type="text" class="text_pole" id="stge-wb-oai-base" placeholder="https://api.openai.com/v1" />
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="text" class="text_pole" id="stge-wb-oai-model" placeholder="gpt-image-1" style="flex:1;" />
+                                <button type="button" class="menu_button" id="stge-wb-oai-fetch-models" title="拉取模型列表" style="white-space:nowrap;"><i class="fa-solid fa-arrows-rotate"></i> 拉取模型</button>
+                            </div>
+                            <select class="text_pole" id="stge-wb-oai-model-select" style="display:none;"></select>
+                            <input type="password" class="text_pole" id="stge-wb-oai-key" placeholder="API Key" />
+                        </div>
+                        <div class="stge-field" data-img-provider="gemini"><label>Gemini Model / Key</label>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="text" class="text_pole" id="stge-wb-gem-model" placeholder="gemini-2.5-flash-image-preview" style="flex:1;" />
+                                <button type="button" class="menu_button" id="stge-wb-gem-fetch-models" title="拉取模型列表" style="white-space:nowrap;"><i class="fa-solid fa-arrows-rotate"></i> 拉取模型</button>
+                            </div>
+                            <select class="text_pole" id="stge-wb-gem-model-select" style="display:none;"></select>
+                            <input type="password" class="text_pole" id="stge-wb-gem-key" placeholder="Gemini API Key" />
+                        </div>
+                        <div class="stge-field" data-img-provider="sd_webui"><label>SD WebUI Base URL</label>
+                            <input type="text" class="text_pole" id="stge-wb-sd-url" placeholder="http://127.0.0.1:7860" />
+                        </div>
+                        <div class="stge-field" data-img-provider="comfyui"><label>ComfyUI URL & Workflow JSON</label>
+                            <input type="text" class="text_pole" id="stge-wb-comfy-url" placeholder="http://127.0.0.1:8188" />
+                            <textarea class="text_pole" id="stge-wb-comfy-wf" rows="3" placeholder="占位符 {{PROMPT}} / {{REF_IMAGE}}"></textarea>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="stge-wb-pane" data-pane="prompt">
+                <div class="stge-wb-block stge-scope-bar" style="margin-bottom:8px;">
+                    <div class="stge-row-gap" style="align-items:center;justify-content:space-between;">
+                        <div class="stge-row-gap" style="align-items:center;flex:1;min-width:220px;">
+                            <span class="stge-block-title" style="margin:0;white-space:nowrap;"><i class="fa-solid fa-layer-group"></i> 配置作用域</span>
+                            <select class="text_pole" id="stge-wb-prompt-scope" style="flex:1;min-width:160px;max-width:300px;"></select>
+                            <span id="stge-wb-prompt-scope-badge" class="stge-scope-badge">全局默认</span>
+                        </div>
+                        <div class="stge-row-gap" style="align-items:center;">
+                            <button type="button" class="menu_button" id="stge-wb-prompt-import" title="从其他角色、群聊或全局导入脚本提示词配置"><i class="fa-solid fa-file-import"></i> 导入其他角色配置</button>
+                            <button type="button" class="menu_button" id="stge-wb-prompt-unbind" title="清除当前角色/群聊的独立脚本提示词，恢复跟随全局默认" style="display:none;"><i class="fa-solid fa-link-slash"></i> 恢复全局默认</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="stge-wb-block">
+                    <div class="stge-block-title">演出脚本规范提示词模板</div>
+                    <div class="stge-prompt-meta">
+                        <div class="stge-prompt-meta-row">
+                            <label class="checkbox_label">
+                                <input type="checkbox" id="stge-wb-inject-prompt" />
+                                <span>自动注入演出脚本规范</span>
+                            </label>
+                            <div class="stge-prompt-depth">
+                                <label for="stge-wb-inject-position">注入位置：</label>
+                                <select class="text_pole" id="stge-wb-inject-position" style="width:auto;padding:2px 8px;">
+                                    <option value="in_chat">聊天内（按深度）</option>
+                                    <option value="before_chat">开场前（系统区末尾）</option>
+                                    <option value="system_top">最顶部（系统区开头）</option>
+                                </select>
+                            </div>
+                            <div class="stge-prompt-depth" id="stge-wb-inject-depth-wrap">
+                                <label for="stge-wb-inject-depth">深度：</label>
+                                <input type="number" class="text_pole" id="stge-wb-inject-depth" min="0" max="99" style="width:68px;" />
+                            </div>
+                            <div class="stge-prompt-depth">
+                                <label for="stge-wb-inject-role">角色：</label>
+                                <select class="text_pole" id="stge-wb-inject-role" style="width:auto;padding:2px 8px;">
+                                    <option value="system">System</option>
+                                    <option value="user">User</option>
+                                    <option value="assistant">Assistant</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="stge-prompt-meta-row">
+                            <label class="checkbox_label" title="对背景、环境音与音效优先模糊匹配本地标签映射（BGM 保持精确匹配以保留 AI 直接点歌能力）">
+                                <input type="checkbox" id="stge-wb-fuzzy-tag-match" />
+                                <span>背景/环境音/音效本地模糊匹配</span>
+                            </label>
+                            <label class="checkbox_label" title="不在注入提示词中罗列本地收藏的背景与音频标签，节省 token 并由本地模糊匹配自动承接">
+                                <input type="checkbox" id="stge-wb-omit-prompt-tags" />
+                                <span>提示词隐藏收藏标签清单</span>
+                            </label>
+                            <label class="checkbox_label" title="不在提示词中罗列每个角色的完整表情动作标签，让 AI 按人设自由输出中文情绪词并由运行时同情绪组随机匹配立绘">
+                                <input type="checkbox" id="stge-wb-omit-prompt-exprs" />
+                                <span>提示词精简表情（同情绪随机）</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="stge-directive-toggles-wrap">
+            <div class="stge-directive-toggles-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span>演出指令注入（前往指令库开关或自定义单条指令规则）</span>
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.92em;">
+                    <span>末尾 @choice 行为</span>
+                    <select id="stge-wb-choice-send-mode" class="text_pole" style="width:auto;padding:2px 8px;font-size:0.95em;">
+                        <option value="auto">点击直接发送</option>
+                        <option value="fill">仅填入输入框</option>
+                    </select>
+                </label>
+            </div>
+                <div id="stge-wb-directive-toggles" class="stge-directive-toggles"></div>
+            </div>
+            <textarea class="text_pole" id="stge-wb-prompt-template" rows="14" style="font-family:monospace;font-size:0.86em;"></textarea>
+                    <div class="stge-subrule-bar" style="margin-top:8px;">
+                        <span class="stge-subrule-bar-label">子模板编辑：</span>
+                        <button type="button" class="menu_button stge-subrule-btn" data-subrule="stage" title="编辑 {{stage_state}} 与独立注入位置"><i class="fa-solid fa-layer-group"></i> 舞台状态</button>
+                        <button type="button" class="menu_button stge-subrule-btn" data-subrule="vars" title="配置变量初始化（支持世界书 [stge_initvar] / [stge_var_rule]）与注入位置"><i class="fa-solid fa-database"></i> 变量状态</button>
+                        <button type="button" class="menu_button stge-subrule-btn" data-subrule="takeover" title="编辑 AI 接管 / 预热推进模板（支持按角色绑定与 EJS）"><i class="fa-solid fa-forward-fast"></i> 接管预热</button>
+                        <button type="button" class="menu_button stge-subrule-btn" data-subrule="choice_nudge" title="配置连续无选项楼层的软/硬提醒阈值、模板与注入位置（通用，普通对话与接管模式均生效）"><i class="fa-solid fa-code-branch"></i> 选项提醒</button>
+                    </div>
+                    <div id="stge-wb-subrule-drawer" class="stge-subrule-drawer" style="display:none;">
+                        <div class="stge-field stge-subrule-pane" data-subrule-pane="stage" style="display:none;">
+                            <div class="stge-stage-inject-bar">
+                                <label class="checkbox_label">
+                                    <input type="checkbox" id="stge-wb-inject-stage-state" />
+                                    <span>注入舞台状态</span>
+                                </label>
+                                <div class="stge-prompt-depth">
+                                    <label for="stge-wb-stage-position">注入位置：</label>
+                                    <select class="text_pole" id="stge-wb-stage-position" style="width:auto;padding:2px 8px;">
+                                        <option value="follow">跟随主规范（通过 {{stage_state}}）</option>
+                                        <option value="in_chat">独立注入 · 聊天内（按深度）</option>
+                                        <option value="before_chat">独立注入 · 开场前（系统区末尾）</option>
+                                        <option value="system_top">独立注入 · 最顶部（系统区开头）</option>
+                                    </select>
+                                </div>
+                                <div class="stge-prompt-depth" id="stge-wb-stage-depth-wrap">
+                                    <label for="stge-wb-stage-depth">深度：</label>
+                                    <input type="number" class="text_pole" id="stge-wb-stage-depth" min="0" max="99" style="width:68px;" />
+                                </div>
+                                <div class="stge-prompt-depth" id="stge-wb-stage-role-wrap">
+                                    <label for="stge-wb-stage-role">角色：</label>
+                                    <select class="text_pole" id="stge-wb-stage-role" style="width:auto;padding:2px 8px;">
+                                        <option value="system">System</option>
+                                        <option value="user">User</option>
+                                        <option value="assistant">Assistant</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <label for="stge-wb-stage-state-template"><code>{{stage_state}}</code> 舞台状态模板（留空/默认时自动采用精简稀疏输出；支持 <code>{{bg}}</code> <code>{{filter}}</code> <code>{{weather}}</code> <code>{{on_stage}}</code> 等变量）</label>
+                            <textarea class="text_pole" id="stge-wb-stage-state-template" rows="5" style="font-family:monospace;font-size:0.84em;width:100%;box-sizing:border-box;"></textarea>
+                        </div>
+                        <div class="stge-field stge-subrule-pane" data-subrule-pane="vars" style="display:none;">
+                            <div class="stge-stage-inject-bar" style="margin-bottom:6px;">
+                                <label class="checkbox_label" title="开启后，@var 默认通过 window.Mvu 读写当前楼层的 stat_data，并跳过 STGE 重复变量注入；若当前卡未启用 MVU 则自动回退为 STGE 独立变量模式">
+                                    <input type="checkbox" id="stge-wb-var-bridge-mvu" />
+                                    <span><strong>桥接 MVU 变量</strong></span>
+                                </label>
+                                <span id="stge-wb-var-mvu-status" style="font-size:0.82em;opacity:0.85;"></span>
+                            </div>
+                            <div class="stge-stage-inject-bar">
+                                <label class="checkbox_label">
+                                    <input type="checkbox" id="stge-wb-inject-var-state" />
+                                    <span>注入变量状态</span>
+                                </label>
+                                <div class="stge-prompt-depth">
+                                    <label for="stge-wb-var-position">注入位置：</label>
+                                    <select class="text_pole" id="stge-wb-var-position" style="width:auto;padding:2px 8px;">
+                                        <option value="follow_stage">跟随舞台状态（通过 {{vars}}）</option>
+                                        <option value="in_chat">独立注入 · 聊天内（按深度）</option>
+                                        <option value="before_chat">独立注入 · 开场前（系统区末尾）</option>
+                                        <option value="system_top">独立注入 · 最顶部（系统区开头）</option>
+                                    </select>
+                                </div>
+                                <div class="stge-prompt-depth" id="stge-wb-var-depth-wrap" style="display:none;">
+                                    <label for="stge-wb-var-depth">深度：</label>
+                                    <input type="number" class="text_pole" id="stge-wb-var-depth" min="0" max="20" step="1" style="width:64px;" />
+                                </div>
+                                <div class="stge-prompt-depth" id="stge-wb-var-role-wrap" style="display:none;">
+                                    <label for="stge-wb-var-role">角色：</label>
+                                    <select class="text_pole" id="stge-wb-var-role" style="width:auto;padding:2px 8px;">
+                                        <option value="system">System</option>
+                                        <option value="user">User</option>
+                                        <option value="assistant">Assistant</option>
+                                    </select>
+                                </div>
+                                <label class="checkbox_label" title="自动读取酒馆本聊天内已有的 local: 原生变量；global: 仅注入下方已登记项避免杂项污染">
+                                    <input type="checkbox" id="stge-wb-include-local-vars" />
+                                    <span>读取本聊天 local: 变量</span>
+                                </label>
+                            </div>
+                            <div class="stge-var-toolbar">
+                                <div id="stge-wb-var-world-status" class="stge-var-world-status"></div>
+                                <div class="stge-row-gap" style="flex-wrap:wrap;">
+                                    <button type="button" class="menu_button stge-dir-mini-btn" id="stge-wb-var-add"><i class="fa-solid fa-plus"></i> 新增变量</button>
+                                    <button type="button" class="menu_button stge-dir-mini-btn" id="stge-wb-var-save-wi" title="写入角色/聊天绑定世界书的 [stge_initvar] 与 [stge_var_rule] 条目（随卡导出）"><i class="fa-solid fa-book"></i> 保存到世界书</button>
+                                    <button type="button" class="menu_button stge-dir-mini-btn" id="stge-wb-var-reload-wi" title="重新从世界书与开场白 <initvar> 读取初始变量"><i class="fa-solid fa-rotate"></i> 重读初始变量</button>
+                                    <button type="button" class="menu_button stge-dir-mini-btn" id="stge-wb-var-replay" title="从第 0 楼重新按 @var 指令演进全聊天楼层快照"><i class="fa-solid fa-play"></i> 重演楼层</button>
+                                    <button type="button" class="menu_button stge-dir-mini-btn" id="stge-wb-var-reset-chat" title="将当前聊天的楼层变量与已登记 local: 变量重置为初始值"><i class="fa-solid fa-arrow-rotate-left"></i> 重置当前聊天</button>
+                                </div>
+                            </div>
+                            <div class="stge-var-header">
+                                <span>作用域</span><span>变量名</span><span>初始值</span><span>最小</span><span>最大</span><span>说明/触发条件</span><span></span>
+                            </div>
+                            <div id="stge-wb-var-schema-list" class="stge-var-list"></div>
+                            <div class="stge-var-live-box">
+                                <span class="stge-var-live-label">当前最新楼层快照：</span>
+                                <div id="stge-wb-var-live-strip" class="stge-var-live-strip"></div>
+                            </div>
+                            <label for="stge-wb-var-rules" style="margin-top:6px;display:block;font-size:0.85em;">通用变量更新规则（写入世界书 <code>[stge_var_rule]</code>，与单条变量说明合并发给 AI）</label>
+                            <textarea class="text_pole" id="stge-wb-var-rules" rows="3" placeholder="例如：每轮对话好感度变动幅度不超过 ±5；重大抉择后立即用 @var 更新。" style="font-family:monospace;font-size:0.84em;width:100%;box-sizing:border-box;"></textarea>
+                            <label for="stge-wb-var-state-template" style="margin-top:6px;display:block;font-size:0.85em;">变量状态注入模板（可用 <code>{{vars_json}}</code> <code>{{vars_rules}}</code> <code>{{vars_lines}}</code>）</label>
+                            <textarea class="text_pole" id="stge-wb-var-state-template" rows="4" style="font-family:monospace;font-size:0.84em;width:100%;box-sizing:border-box;"></textarea>
+                        </div>
+                        <div class="stge-field stge-subrule-pane" data-subrule-pane="takeover" style="display:none;">
+                            <label style="margin-bottom:6px;display:block;">AI 接管 / 预热推进模板（可直接写酒馆 EJS 模板与宏，跟随上方配置作用域）</label>
+                            <label for="stge-wb-takeover-continue-tpl" style="font-size:0.85em;opacity:0.88;">无选项楼层 · 自动推进模板</label>
+                            <textarea class="text_pole" id="stge-wb-takeover-continue-tpl" rows="3" style="font-family:monospace;font-size:0.84em;width:100%;box-sizing:border-box;"></textarea>
+                            <label for="stge-wb-takeover-branch-tpl" style="font-size:0.85em;opacity:0.88;display:block;margin-top:8px;">楼中分支 · 选完承接模板（支持 <code>{{pickedOption}}</code> <code>{{anchor}}</code>）</label>
+                            <textarea class="text_pole" id="stge-wb-takeover-branch-tpl" rows="3" style="font-family:monospace;font-size:0.84em;width:100%;box-sizing:border-box;"></textarea>
+                        </div>
+                        <div class="stge-field stge-subrule-pane" data-subrule-pane="choice_nudge" style="display:none;">
+                            <div class="stge-stage-inject-bar" style="margin-bottom:6px;">
+                                <label class="checkbox_label" title="开启后，连续 N 个 AI 楼层未出现 @choice 时自动注入软/硬提醒（普通对话与接管模式通用，玩家手动发言不清零）">
+                                    <input type="checkbox" id="stge-wb-choice-nudge-enabled" />
+                                    <span>启用无选项提醒</span>
+                                </label>
+                                <div class="stge-prompt-depth">
+                                    <label for="stge-wb-choice-nudge-soft">软提醒阈值：</label>
+                                    <input type="number" class="text_pole" id="stge-wb-choice-nudge-soft" min="0" max="99" style="width:58px;" title="连续无 @choice 的 AI 楼层数达到此值时触发软提醒（0 表示关闭软提醒）" />
+                                </div>
+                                <div class="stge-prompt-depth">
+                                    <label for="stge-wb-choice-nudge-hard">硬提醒阈值：</label>
+                                    <input type="number" class="text_pole" id="stge-wb-choice-nudge-hard" min="0" max="99" style="width:58px;" title="连续无 @choice 的 AI 楼层数达到此值时触发硬提醒（0 表示关闭硬提醒）" />
+                                </div>
+                            </div>
+                            <div class="stge-stage-inject-bar" style="margin-bottom:6px;">
+                                <div class="stge-prompt-depth">
+                                    <label for="stge-wb-choice-nudge-position">注入位置：</label>
+                                    <select class="text_pole" id="stge-wb-choice-nudge-position" style="width:auto;padding:2px 8px;">
+                                        <option value="in_chat">聊天内（按深度，默认 0 最靠后）</option>
+                                        <option value="before_chat">开场前（系统区末尾）</option>
+                                        <option value="system_top">最顶部（系统区开头）</option>
+                                    </select>
+                                </div>
+                                <div class="stge-prompt-depth" id="stge-wb-choice-nudge-depth-wrap">
+                                    <label for="stge-wb-choice-nudge-depth">深度：</label>
+                                    <input type="number" class="text_pole" id="stge-wb-choice-nudge-depth" min="0" max="99" style="width:62px;" />
+                                </div>
+                                <div class="stge-prompt-depth">
+                                    <label for="stge-wb-choice-nudge-role">角色：</label>
+                                    <select class="text_pole" id="stge-wb-choice-nudge-role" style="width:auto;padding:2px 8px;">
+                                        <option value="system">System</option>
+                                        <option value="user">User</option>
+                                        <option value="assistant">Assistant</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div id="stge-wb-choice-nudge-status" style="font-size:0.82em;opacity:0.86;margin-bottom:6px;"></div>
+                            <label for="stge-wb-choice-nudge-soft-tpl" style="font-size:0.85em;opacity:0.88;">软提醒模板（支持 <code>{{streak}}</code> 当前连续楼层数、<code>{{threshold}}</code> 阈值，跟随上方作用域）</label>
+                            <textarea class="text_pole" id="stge-wb-choice-nudge-soft-tpl" rows="3" style="font-family:monospace;font-size:0.84em;width:100%;box-sizing:border-box;"></textarea>
+                            <label for="stge-wb-choice-nudge-hard-tpl" style="font-size:0.85em;opacity:0.88;display:block;margin-top:8px;">硬提醒模板（支持 <code>{{streak}}</code> <code>{{threshold}}</code>，跟随上方作用域）</label>
+                            <textarea class="text_pole" id="stge-wb-choice-nudge-hard-tpl" rows="3" style="font-family:monospace;font-size:0.84em;width:100%;box-sizing:border-box;"></textarea>
+                        </div>
+                    </div>
+                    <div class="stge-row-gap" style="margin-top:6px;">
+                            <button class="menu_button" id="stge-wb-reset-prompt"><i class="fa-solid fa-rotate-left"></i> 恢复默认规范</button>
+                        <button type="button" class="menu_button" id="stge-wb-preview-prompt"><i class="fa-solid fa-eye"></i> 查看当前注入</button>
+                        <button type="button" class="menu_button" id="stge-wb-macro-help"><i class="fa-solid fa-circle-question"></i> 宏说明</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="stge-wb-pane" data-pane="album">
+                <div class="stge-wb-album-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <span class="stge-hint" style="margin:0;">相册作用域：</span>
+                        <select id="stge-wb-album-scope" class="text_pole" style="width:auto;min-width:180px;"></select>
+                    </div>
+                    <span id="stge-wb-album-scope-hint" class="stge-hint" style="margin:0;"></span>
+                </div>
+                <div id="stge-wb-album-grid" class="stge-album-grid">
+                    <div class="stge-empty">尚未收录任何剧情 CG</div>
+                </div>
+            </section>
+
+            <section class="stge-wb-pane" data-pane="directives"></section>
+
+        </div>
+    </div>
+</dialog>

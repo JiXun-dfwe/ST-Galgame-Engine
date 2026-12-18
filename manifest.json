@@ -1,0 +1,16 @@
+{
+    "display_name": "ST Galgame Engine",
+    "loading_order": 5,
+    "requires": [],
+    "optional": [
+        "expressions",
+        "tts",
+        "regex"
+    ],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "ST-Galgame-Engine",
+    "version": "1.0.0",
+    "auto_update": false,
+    "homePage": ""
+}
