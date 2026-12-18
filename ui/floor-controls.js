@@ -37,7 +37,11 @@ function ensureEscListener() {
     if (_escListenerBound) return;
     _escListenerBound = true;
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || !_openDialogStack.length) return;
+        if (e.key !== 'Escape') return;
+        if (!_openDialogStack.length) {
+            window.STGalgameEngine?.resetMetaEffects?.();
+            return;
+        }
         if (document.querySelector('dialog.popup[open], .popup:not([style*="display: none"])')) return;
         const top = _openDialogStack[_openDialogStack.length - 1];
         if (!top || !top.hasAttribute('open')) {
@@ -870,6 +874,7 @@ function openFloorLogModal(messageIndex) {
 
     body.onscroll = syncTopVisibility;
     updateLoadMoreBtn();
+    runtime.metaEffects?.applyBacklogGlitchToContainer?.(body);
     openModalDialog(modal);
     requestAnimationFrame(() => {
         body.scrollTop = body.scrollHeight;

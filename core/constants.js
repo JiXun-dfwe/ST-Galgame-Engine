@@ -7,6 +7,7 @@ export const AT_DIRECTIVE_NAMES = Object.freeze([
     'filter', 'weather', 'anim', 'banner', 'cutscene', 'wait', 'thought',
     'ui', 'caption', 'title', 'cinema', 'vignette', 'eyelid', 'speed', 'autonext', 'textstyle', 'bgm_filter', 'bgm_vol', 'sfx_loop', 'cg_motion', 'overlay',
     'choice', 'branch', 'endbranch', 'var', 'rand', 'slash', 'jump', 'ending',
+    'ghost_type', 'ui_hijack', 'fake_alert', 'choice_tamper', 'cursor', 'toast_whisper', 'backlog_glitch', 'meta_sense',
 ]);
 
 export const CUE_TYPE = Object.freeze({
@@ -54,6 +55,13 @@ export const CUE_TYPE = Object.freeze({
     SLASH: 'slash',
     JUMP: 'jump',
     ENDING: 'ending',
+    GHOST_TYPE: 'ghost_type',
+    UI_HIJACK: 'ui_hijack',
+    FAKE_ALERT: 'fake_alert',
+    CHOICE_TAMPER: 'choice_tamper',
+    CURSOR: 'cursor',
+    TOAST_WHISPER: 'toast_whisper',
+    BACKLOG_GLITCH: 'backlog_glitch',
     DIALOGUE: 'dialogue',
     THOUGHT: 'thought',
     NARRATION: 'narration',
@@ -513,6 +521,14 @@ export const DIRECTIVE_TOGGLE_DEFS = Object.freeze([
     { key: 'slash', label: '@slash 酒馆斜杠命令', group: '舞台与节奏', defaultEnabled: false },
     { key: 'jump', label: '@jump 剧情锚点跳跃', group: '舞台与节奏', defaultEnabled: false },
     { key: 'ending', label: '@ending 结局落幕演出', group: '舞台与节奏', defaultEnabled: true },
+    { key: 'ghost_type', label: '@ghost_type 输入框幽灵打字', group: '入侵与第四面墙', defaultEnabled: false },
+    { key: 'ui_hijack', label: '@ui_hijack 宿主界面劫持', group: '入侵与第四面墙', defaultEnabled: false },
+    { key: 'fake_alert', label: '@fake_alert 伪造系统弹窗', group: '入侵与第四面墙', defaultEnabled: false },
+    { key: 'choice_tamper', label: '@choice_tamper 选项篡改', group: '入侵与第四面墙', defaultEnabled: false },
+    { key: 'cursor', label: '@cursor 光标与视线跟随', group: '入侵与第四面墙', defaultEnabled: false },
+    { key: 'toast_whisper', label: '@toast_whisper 私信气泡通知', group: '入侵与第四面墙', defaultEnabled: false },
+    { key: 'backlog_glitch', label: '@backlog_glitch 回看记录污染', group: '入侵与第四面墙', defaultEnabled: false },
+    { key: 'meta_sense', label: '@meta_sense 元行为抓包感知', group: '入侵与第四面墙', defaultEnabled: false },
 ]);
 
 export const DEFAULT_ENABLED_DIRECTIVES = Object.freeze(
@@ -898,6 +914,9 @@ export const AUTO_RESET_DIRECTIVES = new Set([
     'bgm_filter',
     'bgm_vol',
     'sfx_loop',
+    'ui_hijack',
+    'cursor',
+    'backlog_glitch',
 ]);
 
 export function getAutoResetMeta(cue) {
@@ -1009,6 +1028,33 @@ export function getAutoResetMeta(cue) {
                 slotKey: 'sfx_loop',
                 cancelOnly: off,
                 resetCue: off ? null : { type: CUE_TYPE.SFX_LOOP, action: 'off', tag: '', blocking: false },
+            };
+        }
+        case CUE_TYPE.UI_HIJACK: {
+            const t = String(cue.target || '').trim().toLowerCase();
+            const off = !t || /^(off|reset|clear|关闭|恢复)$/.test(t) || /^(off|reset|clear|关闭|恢复)$/i.test(String(cue.text || '').trim());
+            return {
+                slotKey: `ui_hijack:${t || 'all'}`,
+                cancelOnly: off,
+                resetCue: off ? null : { type: CUE_TYPE.UI_HIJACK, target: t || 'title', text: 'off', blocking: false },
+            };
+        }
+        case CUE_TYPE.CURSOR: {
+            const st = String(cue.style || '').trim().toLowerCase();
+            const off = !st || /^(off|reset|none|关闭)$/.test(st);
+            return {
+                slotKey: 'cursor',
+                cancelOnly: off,
+                resetCue: off ? null : { type: CUE_TYPE.CURSOR, style: 'off', blocking: false },
+            };
+        }
+        case CUE_TYPE.BACKLOG_GLITCH: {
+            const m = String(cue.mode || '').trim().toLowerCase();
+            const off = !m || /^(off|reset|clear|关闭)$/.test(m);
+            return {
+                slotKey: 'backlog_glitch',
+                cancelOnly: off,
+                resetCue: off ? null : { type: CUE_TYPE.BACKLOG_GLITCH, mode: 'off', text: '', blocking: false },
             };
         }
         case CUE_TYPE.BG:

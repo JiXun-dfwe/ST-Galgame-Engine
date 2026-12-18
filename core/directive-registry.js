@@ -17,6 +17,7 @@ export const DIRECTIVE_CATEGORIES = Object.freeze({
     UI: 'ui',
     TEXT: 'text',
     FLOW: 'flow',
+    META: 'meta',
     CUSTOM: 'custom',
 });
 
@@ -26,6 +27,7 @@ export const PROMPT_CATEGORY_GROUPS = Object.freeze([
     { id: 'camera_fx', label: '镜头与特效', categories: ['camera', 'fx'] },
     { id: 'audio', label: '音频', categories: ['audio'] },
     { id: 'ui_flow', label: '界面与节奏', categories: ['ui', 'text', 'flow'] },
+    { id: 'meta', label: '入侵与第四面墙', categories: ['meta'] },
     { id: 'custom', label: '自定义指令', categories: ['custom'] },
 ]);
 
@@ -576,6 +578,80 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         promptMode: 'toggle',
         aliases: ['结局', 'badend', 'happyend', 'trueend', '落幕'],
         example: '@ending(bad, 天台的最后一秒, 提示：也许该先检查栏杆)',
+    }),
+    reg('ghost_type', 'meta', '劫持酒馆底部输入框并逐字幽灵打字，可临时锁定输入并修改发送按钮提示。', {
+        params: [
+            p('文本', '自动填入输入框的文字，传 off 清空', { required: true }),
+            p('lock', '是否短暂锁定输入框(true/false)', { required: false, namedOnly: true }),
+            p('send_label', '可选替换发送按钮悬停文案', { required: false, namedOnly: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['幽灵打字', '劫持输入'],
+        example: '@ghost_type(我不会离开你的, lock=true, send_label=回答我)',
+    }),
+    reg('ui_hijack', 'meta', '临时篡改浏览器标签页标题、发送按钮文案或当前角色显示名，可配 lines=N 自动还原。', {
+        params: [
+            p('目标', '劫持目标', { values: 'title/send_btn/char_name/off', required: true }),
+            p('文本', '替换文案', { required: false }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['劫持界面', '改标题'],
+        example: '@ui_hijack(title, 不要关掉我, lines=2)',
+    }),
+    reg('fake_alert', 'meta', '弹出仿酒馆原生或系统报错风格的假弹窗，所有操作均可安全关闭并记录选择。', {
+        params: [
+            p('标题', '弹窗标题', { required: true }),
+            p('正文', '弹窗内容', { required: true }),
+            p('buttons', '竖线分隔的按钮列表', { required: false, namedOnly: true }),
+            p('style', '样式(native/system)', { required: false, namedOnly: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['假弹窗', '系统警告'],
+        example: '@fake_alert(记忆校验失败, 检测到未授权的回溯行为, buttons=我错了|我错了, style=system)',
+    }),
+    reg('choice_tamper', 'meta', '篡改紧接着出现的 @choice 选项交互（闪避、悬停改字、强制选择、倒计时）。', {
+        params: [
+            p('模式', '篡改模式', { values: 'evade/rewrite/force/countdown/off', required: true }),
+            p('target', '目标选项序号(从1开始)', { required: false, namedOnly: true }),
+            p('text', 'rewrite 模式下的替换文案', { required: false, namedOnly: true }),
+            p('delay', 'force/countdown 毫秒数', { required: false, namedOnly: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['篡改选项', '选项劫持'],
+        example: '@choice_tamper(rewrite, target=2, text=你不能选这个)',
+    }),
+    reg('cursor', 'meta', '更改舞台光标样式或启用立绘视线微跟随效果，可配 lines=N 自动还原。', {
+        params: [
+            p('样式', '光标/跟随模式', { values: 'eye/glitch/hide/gaze/off', required: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['光标', '视线跟随'],
+        example: '@cursor(eye, lines=2)',
+    }),
+    reg('toast_whisper', 'meta', '在屏幕右下角弹出私信气泡提示；切后台且已授权通知时可同步发系统通知。', {
+        params: [
+            p('内容', '提示文字', { required: true }),
+            p('sender', '可选发送者名称', { required: false, namedOnly: true }),
+            p('notify', '后台系统通知(true/false)', { required: false, namedOnly: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['私信提示', '角落气泡'],
+        example: '@toast_whisper(别走太远, sender=她, notify=true)',
+    }),
+    reg('backlog_glitch', 'meta', '纯视觉污染 Backlog 回看记录（打黑条、删除线红字、乱码横幅），绝不改动真实聊天记录。', {
+        params: [
+            p('模式', '污染模式', { values: 'redact/strike/corrupt/off', required: true }),
+            p('文本', '可选批注/横幅红字', { required: false }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['污染记录', '涂黑历史'],
+        example: '@backlog_glitch(strike, 你记错了, lines=3)',
+    }),
+    reg('meta_sense', 'meta', '被动感知玩家元行为（分支树 SL 回溯、连续重 roll、切后台时长、深夜时段）并注入提示上下文。', {
+        params: [],
+        promptMode: 'toggle',
+        aliases: ['元感知', '抓包'],
+        example: '@meta_sense',
     }),
 ]);
 

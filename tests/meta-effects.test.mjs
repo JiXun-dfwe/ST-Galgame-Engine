@@ -1,0 +1,76 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_ENABLED_DIRECTIVES, CUE_TYPE, getAutoResetMeta } from '../core/constants.js';
+import { parseScriptWithErrors } from '../core/script-parser.js';
+import { createMetaBehaviorTracker } from '../core/meta-effects.js';
+
+describe('core/meta-effects & fourth-wall directives', () => {
+    it('registers all meta directives with defaultEnabled=false', () => {
+        for (const key of ['ghost_type', 'ui_hijack', 'fake_alert', 'choice_tamper', 'cursor', 'toast_whisper', 'backlog_glitch', 'meta_sense']) {
+            assert.equal(DEFAULT_ENABLED_DIRECTIVES[key], false, `Expected @${key} to default to false`);
+        }
+    });
+
+    it('parses all executable meta directives cleanly', () => {
+        const script = `<vn_script>
+@ghost_type(我不会离开你的, lock=true, send_label=回答我)
+@ui_hijack(title, 不要关掉我, lines=2)
+@fake_alert(记忆校验失败, 检测到未授权的回溯行为, buttons=我错了|重试, style=system)
+@choice_tamper(rewrite, target=2, text=你不能选这个, delay=1500)
+@cursor(eye, lines=3)
+@toast_whisper(别走太远, sender=她, notify=true)
+@backlog_glitch(strike, 你记错了, lines=2)
+</vn_script>`;
+        const { cues, errors } = parseScriptWithErrors(script);
+        assert.equal(errors.length, 0, JSON.stringify(errors));
+        assert.equal(cues.length, 7);
+        assert.equal(cues[0].type, CUE_TYPE.GHOST_TYPE);
+        assert.equal(cues[0].lock, true);
+        assert.equal(cues[0].sendLabel, '回答我');
+        assert.equal(cues[1].type, CUE_TYPE.UI_HIJACK);
+        assert.equal(cues[1].target, 'title');
+        assert.equal(cues[1].lines, 2);
+        assert.equal(cues[2].type, CUE_TYPE.FAKE_ALERT);
+        assert.deepEqual(cues[2].buttons, ['我错了', '重试']);
+        assert.equal(cues[2].style, 'system');
+        assert.equal(cues[3].type, CUE_TYPE.CHOICE_TAMPER);
+        assert.equal(cues[3].mode, 'rewrite');
+        assert.equal(cues[3].target, 2);
+        assert.equal(cues[4].type, CUE_TYPE.CURSOR);
+        assert.equal(cues[4].style, 'eye');
+        assert.equal(cues[5].type, CUE_TYPE.TOAST_WHISPER);
+        assert.equal(cues[5].notify, true);
+        assert.equal(cues[6].type, CUE_TYPE.BACKLOG_GLITCH);
+        assert.equal(cues[6].mode, 'strike');
+    });
+
+    it('provides auto-reset metadata for ui_hijack, cursor, and backlog_glitch', () => {
+        const uiMeta = getAutoResetMeta({ type: CUE_TYPE.UI_HIJACK, target: 'title', text: 'x' });
+        assert.equal(uiMeta?.slotKey, 'ui_hijack:title');
+        assert.equal(uiMeta?.resetCue?.text, 'off');
+
+        const curMeta = getAutoResetMeta({ type: CUE_TYPE.CURSOR, style: 'eye' });
+        assert.equal(curMeta?.slotKey, 'cursor');
+        assert.equal(curMeta?.resetCue?.style, 'off');
+
+        const logMeta = getAutoResetMeta({ type: CUE_TYPE.BACKLOG_GLITCH, mode: 'redact' });
+        assert.equal(logMeta?.slotKey, 'backlog_glitch');
+        assert.equal(logMeta?.resetCue?.mode, 'off');
+    });
+
+    it('tracks SL jumps, swipe streaks, and late-night time hints', () => {
+        const tracker = createMetaBehaviorTracker();
+        const lateNight = new Date('2026-12-19T02:15:00+09:00');
+        tracker.recordBranchJump(lateNight.getTime());
+        tracker.recordSwipe(lateNight.getTime());
+        tracker.recordSwipe(lateNight.getTime() + 1000);
+        tracker.recordAlertChoice('我错了');
+        const hint = tracker.formatHint({ now: lateNight.getTime() + 1000, date: lateNight });
+        assert.ok(hint.includes('深夜'));
+        assert.ok(hint.includes('1 次 SL'));
+        assert.ok(hint.includes('2 次'));
+        assert.ok(hint.includes('我错了'));
+        tracker.recordUserMessage();
+        assert.equal(tracker.getSnapshot().swipeStreak, 0);
+    });
+});

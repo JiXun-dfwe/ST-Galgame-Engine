@@ -692,7 +692,13 @@ export class PromptInjector {
                 varDirectiveEnabled: activeDirs.var !== false,
             })
             : '';
-        const varStateStandalone = Boolean(varStateBlock) && (varStatePosition !== 'follow_stage' || !stageStateEnabled);
+        const metaSenseHint = (activeDirs?.meta_sense && typeof window !== 'undefined')
+            ? String(window.STGalgameEngine?.getMetaSenseHint?.() || '').trim()
+            : '';
+        const mergedVarStateBlock = metaSenseHint
+            ? (varStateBlock ? `${varStateBlock}\n\n${metaSenseHint}` : metaSenseHint)
+            : varStateBlock;
+        const varStateStandalone = Boolean(mergedVarStateBlock) && (varStatePosition !== 'follow_stage' || !stageStateEnabled);
 
         const directorPrompt = (injectPrompt || ignoreInjectFlag)
             ? buildDirectorPrompt({
@@ -718,7 +724,7 @@ export class PromptInjector {
                 stageStateEnabled,
                 embedStageState: !stageStateStandalone,
                 stageStateTemplate: scopedPrompts.stageStateTemplate || '',
-                varStateBlock,
+                varStateBlock: mergedVarStateBlock,
                 embedVarStateInStage: !varStateStandalone,
                 enabledDirectives: activeDirs,
                 directivePromptOverrides: dirCfg.directivePromptOverrides,
@@ -736,7 +742,7 @@ export class PromptInjector {
                     resolveActorName,
                     activeDirectives: activeDirs,
                     chatMetadata: ctx?.chatMetadata || null,
-                    varStateBlock: varStateStandalone ? '' : varStateBlock,
+                    varStateBlock: varStateStandalone ? '' : mergedVarStateBlock,
                     omitInlineVars: true,
                 })
                 : formatSparseStageState(latestSnapshot, {
@@ -744,7 +750,7 @@ export class PromptInjector {
                     activeDirectives: activeDirs,
                     resolveActorName,
                     chatMetadata: ctx?.chatMetadata || null,
-                    varStateBlock: varStateStandalone ? '' : varStateBlock,
+                    varStateBlock: varStateStandalone ? '' : mergedVarStateBlock,
                     omitInlineVars: true,
                 }))
             : '';
@@ -759,7 +765,7 @@ export class PromptInjector {
             stageStateRole,
             stageStateDepth,
             stageStateIsStandalone: stageStateStandalone,
-            standaloneVarState: varStateStandalone ? varStateBlock : '',
+            standaloneVarState: varStateStandalone ? mergedVarStateBlock : '',
             varStatePosition: varStatePosition === 'follow_stage' ? (stageStatePosition === 'follow' ? injectPosition : stageStatePosition) : varStatePosition,
             varStateRole,
             varStateDepth,

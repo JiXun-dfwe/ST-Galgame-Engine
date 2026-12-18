@@ -15,6 +15,7 @@ import {
 import { TavernBridge } from './core/tavern-bridge.js';
 import { ensureRegexPresetsInstalled, setRegexPresetsEnabled } from './core/regex-manager.js';
 import { attachTimelinesBridge } from './core/timelines-bridge.js';
+import { createMetaBehaviorTracker, createMetaEffectsController } from './core/meta-effects.js';
 import { initBranchTreeModal, openBranchTreeModal } from './ui/branch-tree-modal.js';
 import { StageRenderer } from './engine/stage-renderer.js';
 import { DialoguePlayer } from './engine/dialogue-player.js';
@@ -51,6 +52,8 @@ const { saveFloorProgress, getSavedFloorProgress, clearSavedFloorProgress } = cr
 
 const runtime = {
     tavernBridge: null,
+    metaTracker: null,
+    metaEffects: null,
     stageRenderer: null,
     audioManager: null,
     ttsRouter: null,
@@ -305,6 +308,8 @@ function bindLifecycleEvents() {
         runtime.dialoguePlayer?.abortPlayback();
         runtime.cgOrchestrator?.abortAll();
         runtime.takeoverPrefetcher?.invalidate('rewind');
+        runtime.metaTracker?.recordBranchJump?.();
+        runtime.metaEffects?.resetAll?.();
         const prevSnap = findNearestSnapshot(chat, idx - 1);
         await runtime.stageRenderer.restoreFromSnapshot(prevSnap, { mesId: idx > 0 ? idx - 1 : null });
         runtime.audioManager.restoreFromSnapshot(prevSnap);
@@ -318,6 +323,8 @@ function bindLifecycleEvents() {
             const idx = typeof messageIndex === 'number' ? messageIndex : (getContext().chat?.length || 1) - 1;
             window.STGalgameEngine?.setActiveViewFloor?.(idx, { waitFrame: false });
             clearSavedFloorProgress(idx);
+            runtime.metaTracker?.recordSwipe?.();
+            runtime.metaEffects?.resetAll?.();
             runtime.tavernBridge?.clearExecutedMarks?.(idx);
             return onMessageRewind(idx);
         });
@@ -360,11 +367,14 @@ function bindLifecycleEvents() {
     if (event_types.MESSAGE_SENT) {
         eventSource.on(event_types.MESSAGE_SENT, () => {
             runtime.takeoverPrefetcher?.invalidate('user_message_sent');
+            runtime.metaTracker?.recordUserMessage?.();
         });
     }
     if (event_types.CHAT_CHANGED) {
         eventSource.on(event_types.CHAT_CHANGED, async () => {
             runtime.takeoverPrefetcher?.invalidate('chat_changed');
+            runtime.metaEffects?.resetAll?.();
+            runtime.metaTracker?.reset?.();
             runtime.dialoguePlayer?.abortPlayback();
             runtime.dialoguePlayer?.clearAllFloorErrors?.();
             runtime.cgOrchestrator?.abortAll();
@@ -457,7 +467,11 @@ function initExtension() {
         stageRenderer: runtime.stageRenderer,
     });
     runtime.stageRenderer.resolveCgUrl = (cgCue, mesId = null) => runtime.cgOrchestrator?.resolveCachedCgUrl(cgCue, { mesId });
+    runtime.metaTracker = createMetaBehaviorTracker();
+    runtime.metaTracker.attach(document);
+    runtime.metaEffects = createMetaEffectsController({ getSettings, tracker: runtime.metaTracker });
     runtime.dialoguePlayer = new DialoguePlayer({
+        metaEffects: runtime.metaEffects,
         stageRenderer: runtime.stageRenderer,
         audioManager: runtime.audioManager,
         ttsRouter: runtime.ttsRouter,
@@ -510,6 +524,12 @@ function initExtension() {
         parseMessageAt,
         runtime,
         openWorkbench: () => runtime.spriteWorkbench.openWorkbench(),
+        resetMetaEffects: () => runtime.metaEffects?.resetAll?.(),
+        getMetaSenseHint: () => {
+            const s = getSettings();
+            if (!s?.enabledDirectives?.meta_sense) return '';
+            return runtime.metaTracker?.formatHint?.() || '';
+        },
     });
     runtime.streamingPlayer = new StreamingPlayer({
         onCue: (cue, nextSpeakable) => runtime.dialoguePlayer.handleCue(cue, nextSpeakable, runtime.streamingPlayer.mesId),

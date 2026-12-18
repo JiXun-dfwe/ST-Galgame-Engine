@@ -476,6 +476,61 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
         return anchor ? { type: CUE_TYPE.JUMP, anchor: stripOuterQuotes(anchor).trim(), once, blocking: false } : null;
     }
 
+    if (cmd === 'ghost_type' && rawInner) {
+        const text = stripOuterQuotes(String(named.text || args[0] || '')).trim();
+        const lock = /^(true|1|yes|on)$/i.test(String(named.lock || 'false').trim());
+        const sendLabel = stripOuterQuotes(String(named.send_label || named.sendLabel || named.label || '')).trim();
+        const speed = Number(named.speed) || 55;
+        return { type: CUE_TYPE.GHOST_TYPE, text, lock, sendLabel, speed, blocking: false };
+    }
+
+    if (cmd === 'ui_hijack' && rawInner) {
+        const target = stripOuterQuotes(String(named.target || args[0] || 'title')).trim().toLowerCase();
+        const text = stripOuterQuotes(String(named.text || args[1] || '')).trim();
+        const cue = { type: CUE_TYPE.UI_HIJACK, target, text, blocking: false };
+        if (named.lines !== undefined) cue.lines = Number(named.lines) || undefined;
+        return cue;
+    }
+
+    if (cmd === 'fake_alert' && rawInner) {
+        const title = stripOuterQuotes(String(named.title || args[0] || '系统提示')).trim();
+        const body = stripOuterQuotes(String(named.body || named.text || args[1] || '')).trim();
+        const rawBtns = stripOuterQuotes(String(named.buttons || named.btn || args[2] || '确定')).trim();
+        const buttons = rawBtns.split('|').map(x => x.trim()).filter(Boolean);
+        const style = String(named.style || 'native').trim().toLowerCase();
+        return { type: CUE_TYPE.FAKE_ALERT, title, body, buttons: buttons.length ? buttons : ['确定'], style, blocking: true };
+    }
+
+    if (cmd === 'choice_tamper' && rawInner) {
+        const mode = stripOuterQuotes(String(named.mode || args[0] || 'off')).trim().toLowerCase();
+        const target = Number(named.target ?? args[1] ?? 1) || 1;
+        const text = stripOuterQuotes(String(named.text || '')).trim();
+        const delay = Number(named.delay) || 2200;
+        return { type: CUE_TYPE.CHOICE_TAMPER, mode, target, text, delay, blocking: false };
+    }
+
+    if (cmd === 'cursor' && rawInner) {
+        const style = stripOuterQuotes(String(named.style || named.mode || args[0] || 'off')).trim().toLowerCase();
+        const cue = { type: CUE_TYPE.CURSOR, style, blocking: false };
+        if (named.lines !== undefined) cue.lines = Number(named.lines) || undefined;
+        return cue;
+    }
+
+    if (cmd === 'toast_whisper' && rawInner) {
+        const text = stripOuterQuotes(String(named.text || args[0] || '')).trim();
+        const sender = stripOuterQuotes(String(named.sender || named.from || '')).trim();
+        const notify = /^(true|1|yes|on)$/i.test(String(named.notify || 'false').trim());
+        return text ? { type: CUE_TYPE.TOAST_WHISPER, text, sender, notify, blocking: false } : null;
+    }
+
+    if (cmd === 'backlog_glitch' && rawInner) {
+        const mode = stripOuterQuotes(String(named.mode || args[0] || 'off')).trim().toLowerCase();
+        const text = stripOuterQuotes(String(named.text || args[1] || '')).trim();
+        const cue = { type: CUE_TYPE.BACKLOG_GLITCH, mode, text, blocking: false };
+        if (named.lines !== undefined) cue.lines = Number(named.lines) || undefined;
+        return cue;
+    }
+
     if (cmd === 'ending' && rawInner) {
         const validTypes = new Set(['true', 'happy', 'good', 'normal', 'bad', 'secret']);
         let endType = String(named.type || '').trim().toLowerCase();

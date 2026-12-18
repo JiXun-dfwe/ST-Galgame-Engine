@@ -17,6 +17,7 @@ export class DialoguePlayer {
         ttsRouter,
         tavernBridge,
         cgOrchestrator,
+        metaEffects = null,
         getSettings,
         onBranchSelected = null,
     }) {
@@ -25,6 +26,7 @@ export class DialoguePlayer {
         this.ttsRouter = ttsRouter;
         this.tavernBridge = tavernBridge;
         this.cgOrchestrator = cgOrchestrator;
+        this.metaEffects = metaEffects;
         this.getSettings = getSettings;
         this.onBranchSelected = onBranchSelected;
 
@@ -520,6 +522,7 @@ export class DialoguePlayer {
         this._exprSeq.clear();
         this._cueQueue = Promise.resolve();
         this.stageRenderer?.hideChoices?.();
+        this.metaEffects?.resetTransient?.();
         this.ttsRouter?.abortAll();
         this.streamingPlayer?.teardown();
     }
@@ -812,7 +815,8 @@ export class DialoguePlayer {
                 if (anchorName) await this.tavernBridge?.registerChoiceAnchor(anchorName, mesId, cue.options || []);
                 const anchorInfo = anchorName ? this.tavernBridge?.getChoiceAnchorInfo(anchorName) : null;
                 const chosenLabels = Array.isArray(anchorInfo?.chosen) ? anchorInfo.chosen : [];
-                const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels });
+                const tamper = this.metaEffects?.consumeChoiceTamper?.() || null;
+                const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels, tamper, attachTamper: this.metaEffects?.attachChoiceTamper });
                 if (!picked || session !== this._sessionId) break;
                 const settings = this.getSettings();
                 const pickedLabel = picked.label || picked.raw;
@@ -899,6 +903,59 @@ export class DialoguePlayer {
                 } else if (res.mode === 'branch') {
                     this.stageRenderer?.showToast(`已跃迁至锚点「${anchorName}」新分支`);
                 }
+                break;
+            }
+            case CUE_TYPE.GHOST_TYPE: {
+                this.metaEffects?.ghostType({
+                    text: cue.text || '',
+                    lock: Boolean(cue.lock),
+                    sendLabel: cue.sendLabel || '',
+                    speed: cue.speed || 55,
+                });
+                break;
+            }
+            case CUE_TYPE.UI_HIJACK: {
+                this.metaEffects?.applyUiHijack({
+                    target: cue.target || 'title',
+                    text: cue.text || '',
+                });
+                break;
+            }
+            case CUE_TYPE.FAKE_ALERT: {
+                await this.metaEffects?.showFakeAlert({
+                    title: cue.title || '系统提示',
+                    body: cue.body || '',
+                    buttons: cue.buttons || ['确定'],
+                    style: cue.style || 'native',
+                });
+                break;
+            }
+            case CUE_TYPE.CHOICE_TAMPER: {
+                this.metaEffects?.setChoiceTamper({
+                    mode: cue.mode || 'off',
+                    target: cue.target || 1,
+                    text: cue.text || '',
+                    delay: cue.delay || 2200,
+                });
+                break;
+            }
+            case CUE_TYPE.CURSOR: {
+                this.metaEffects?.setCursorStyle(cue.style || 'off');
+                break;
+            }
+            case CUE_TYPE.TOAST_WHISPER: {
+                this.metaEffects?.showToastWhisper({
+                    text: cue.text || '',
+                    sender: cue.sender || '',
+                    notify: Boolean(cue.notify),
+                });
+                break;
+            }
+            case CUE_TYPE.BACKLOG_GLITCH: {
+                this.metaEffects?.setBacklogGlitch({
+                    mode: cue.mode || 'off',
+                    text: cue.text || '',
+                });
                 break;
             }
             case CUE_TYPE.ENDING: {
