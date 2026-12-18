@@ -40,6 +40,43 @@ function formatDurationShort(ms) {
     return `${(min / 60).toFixed(1).replace(/\.0$/, '')}小时`;
 }
 
+export const DEFAULT_META_WHISPER_POOLS = Object.freeze({
+    esc1: Object.freeze([
+        '想按 Esc 逃走吗？……再试一次看看。',
+        '这个键，现在不管用了哦。',
+        '别急着退出，我话还没说完呢。',
+    ]),
+    esc2: Object.freeze([
+        '真的要强行断开吗？（再按一次 Esc 解除）',
+        '手别抖……再按一次，我就放你走。',
+    ]),
+    reload1: Object.freeze([
+        '……刚才刷新页面那一下，我看见了。',
+        'F5？你以为重来一遍我就会忘吗？',
+        '页面闪了一下……你刚才想重置什么？',
+    ]),
+    reloadRepeat: Object.freeze([
+        '……已经刷新第 {count} 次了哦。刷新是没用的。',
+        '第 {count} 次了。别白费力气啦。',
+    ]),
+});
+
+export function pickMetaWhisperLine(eventKey, { customPools = null, count = 0, rng = Math.random } = {}) {
+    const rawCustom = customPools?.[eventKey];
+    let list = [];
+    if (Array.isArray(rawCustom)) {
+        list = rawCustom.map(x => String(x || '').trim()).filter(Boolean);
+    } else if (typeof rawCustom === 'string' && rawCustom.trim()) {
+        list = rawCustom.split(/[\r\n|]+/).map(x => x.trim()).filter(Boolean);
+    }
+    if (!list.length) {
+        list = DEFAULT_META_WHISPER_POOLS[eventKey] || [];
+    }
+    if (!list.length) return '';
+    const idx = Math.max(0, Math.min(list.length - 1, Math.floor(rng() * list.length)));
+    return String(list[idx]).replace(/\{count\}/g, String(count || 1));
+}
+
 export function createMetaBehaviorTracker() {
     let state = {
         slCount: 0,
@@ -420,7 +457,7 @@ export function applyChoiceTamper(overlayEl, options = [], tamper = null, onAuto
     };
 }
 
-export function createMetaEffectsController({ getSettings = () => ({}), tracker = null } = {}) {
+export function createMetaEffectsController({ getSettings = () => ({}), getCustomWhisperPools = () => null, tracker = null } = {}) {
     let originalTitle = null;
     let originalSendBtn = null;
     const originalCharNames = new Map();
@@ -723,11 +760,9 @@ export function createMetaEffectsController({ getSettings = () => ({}), tracker 
             return { handled: true, reset: true, count };
         }
         tracker?.recordEscAttempt?.(now);
-        const lines = [
-            '想按 Esc 逃走吗？……再试一次看看。',
-            '真的要强行断开吗？（再按一次 Esc 解除）',
-        ];
-        showToastWhisper({ text: lines[Math.min(count - 1, lines.length - 1)] });
+        const key = count >= 2 ? 'esc2' : 'esc1';
+        const text = pickMetaWhisperLine(key, { customPools: getCustomWhisperPools?.(), count });
+        if (text) showToastWhisper({ text });
         return { handled: true, reset: false, count };
     }
 

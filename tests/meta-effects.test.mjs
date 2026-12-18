@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_ENABLED_DIRECTIVES, CUE_TYPE, getAutoResetMeta } from '../core/constants.js';
 import { parseScriptWithErrors } from '../core/script-parser.js';
-import { createMetaBehaviorTracker, createMetaEffectsController } from '../core/meta-effects.js';
+import { createMetaBehaviorTracker, createMetaEffectsController, pickMetaWhisperLine, DEFAULT_META_WHISPER_POOLS } from '../core/meta-effects.js';
 
 describe('core/meta-effects & fourth-wall directives', () => {
     it('registers all meta directives with defaultEnabled=false', () => {
@@ -127,5 +127,17 @@ describe('core/meta-effects & fourth-wall directives', () => {
         const hint = tracker.formatHint({ now: t0 + 5500, date: new Date(t0 + 5500) });
         assert.ok(hint.includes('刷新了页面'));
         assert.ok(hint.includes('试图按 Esc'));
+    });
+
+    it('picks random custom whisper lines with {count} interpolation and falls back to defaults', () => {
+        const def = pickMetaWhisperLine('esc1', { rng: () => 0 });
+        assert.equal(def, DEFAULT_META_WHISPER_POOLS.esc1[0]);
+
+        const custom = pickMetaWhisperLine('reloadRepeat', {
+            customPools: { reloadRepeat: '别刷了第{count}次|放弃吧第{count}次' },
+            count: 3,
+            rng: () => 0.9,
+        });
+        assert.equal(custom, '放弃吧第3次');
     });
 });

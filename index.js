@@ -3,6 +3,7 @@ import {
     DEFAULT_SETTINGS,
     ensureDefaultsInPlace,
     getScopedVoiceBindings,
+    getScopedMetaWhisperPools,
 } from './core/constants.js';
 import { parseScriptWithErrors, parseGalDataCues, StreamingCueScanner } from './core/script-parser.js';
 import { resolveScopedCustomDirectives } from './core/directive-registry.js';
@@ -15,7 +16,7 @@ import {
 import { TavernBridge } from './core/tavern-bridge.js';
 import { ensureRegexPresetsInstalled, setRegexPresetsEnabled } from './core/regex-manager.js';
 import { attachTimelinesBridge } from './core/timelines-bridge.js';
-import { createMetaBehaviorTracker, createMetaEffectsController } from './core/meta-effects.js';
+import { createMetaBehaviorTracker, createMetaEffectsController, pickMetaWhisperLine } from './core/meta-effects.js';
 import { initBranchTreeModal, openBranchTreeModal } from './ui/branch-tree-modal.js';
 import { StageRenderer } from './engine/stage-renderer.js';
 import { DialoguePlayer } from './engine/dialogue-player.js';
@@ -474,16 +475,21 @@ function initExtension() {
     runtime.stageRenderer.resolveCgUrl = (cgCue, mesId = null) => runtime.cgOrchestrator?.resolveCachedCgUrl(cgCue, { mesId });
     runtime.metaTracker = createMetaBehaviorTracker();
     runtime.metaTracker.attach(document);
-    runtime.metaEffects = createMetaEffectsController({ getSettings, tracker: runtime.metaTracker });
+    runtime.metaEffects = createMetaEffectsController({
+        getSettings,
+        getCustomWhisperPools: () => getScopedMetaWhisperPools(getSettings(), getContext()),
+        tracker: runtime.metaTracker,
+    });
     const reloadInfo = runtime.metaTracker.detectReloadOnBoot();
     if (reloadInfo?.reloaded) {
         setTimeout(() => {
             const sNow = getSettings();
             if (!sNow?.enabled || !sNow?.enabledDirectives?.meta_sense) return;
-            const msg = reloadInfo.count >= 2
-                ? `……已经刷新第 ${reloadInfo.count} 次了哦。
-刷新是没用的。`
-                : '……刚才刷新页面那一下，我看见了。';
+            const key = reloadInfo.count >= 2 ? 'reloadRepeat' : 'reload1';
+            const msg = pickMetaWhisperLine(key, {
+                customPools: getScopedMetaWhisperPools(sNow, getContext()),
+                count: reloadInfo.count,
+            });
             runtime.metaEffects?.showToastWhisper?.({ text: msg });
         }, 1200);
     }

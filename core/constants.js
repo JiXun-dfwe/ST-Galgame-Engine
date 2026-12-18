@@ -1173,6 +1173,14 @@ export function getScopedPromptTemplates(settings, ctx = null) {
     };
 }
 
+export function getScopedMetaWhisperPools(settings, ctx = null) {
+    const chatScope = getChatScopeInfo(ctx);
+    const activeKey = chatScope?.key || 'global';
+    const scoped = activeKey !== 'global' ? settings?.scopedConfigs?.[activeKey]?.metaWhisperPools : null;
+    const globalPools = settings?.metaWhisperPools || null;
+    return { ...(globalPools || {}), ...(scoped || {}) };
+}
+
 export function getScopedTakeoverPrompts(settings, ctx = null) {
     const tpls = getScopedPromptTemplates(settings, ctx);
     const pt = tpls.scopeKey !== 'global' ? settings?.scopedConfigs?.[tpls.scopeKey]?.promptTemplates : null;
