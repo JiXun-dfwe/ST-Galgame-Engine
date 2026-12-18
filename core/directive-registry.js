@@ -653,7 +653,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['元感知', '抓包'],
         example: '@meta_sense',
     }),
-    reg('lock', 'flow', '给紧接着的 @choice 指定选项上锁，直到 local:keys 中出现对应钥匙ID。未解锁前会自动记入待解锁清单提示后续 AI 发放钥匙。', {
+    reg('lock', 'flow', '给紧接着的 @choice 指定选项上锁，直到 local:keys 中出现对应钥匙ID。未解锁前自动同步到 local:pending_locks（解锁后自动移除），供提示词模板 EJS 读取。', {
         params: [
             p('选项序号', '要上锁的选项编号（从1开始）', { required: true }),
             p('钥匙ID', '唯一钥匙标识（后续用 @var(local:keys, assign, 钥匙ID) 发放）', { required: true }),

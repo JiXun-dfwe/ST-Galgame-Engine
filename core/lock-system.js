@@ -1,7 +1,14 @@
 /**
  * Decoupled Key-Lock system for Raging Loop / loop-mystery gameplay.
  * Works as an optional companion to @choice without modifying @choice syntax.
+ *
+ * Pending locks are synced deterministically to SillyTavern's native local
+ * variable (local:pending_locks) so players can read and inject them via
+ * their own Prompt Template (EJS) without hardcoded prompt injection.
  */
+
+export const LOCAL_KEYS_VAR = 'keys';
+export const PENDING_LOCKS_VAR = 'pending_locks';
 
 export function parseLocalKeys(raw) {
     if (!raw) return [];
@@ -24,25 +31,26 @@ export function parseLocalKeys(raw) {
 export function hasUnlockedKey(localKeys, keyId) {
     const clean = String(keyId || '').trim();
     if (!clean) return true;
-    const list = parseLocalKeys(localKeys);
-    return list.includes(clean);
+    return parseLocalKeys(localKeys).includes(clean);
 }
 
 export function normalizePendingLocks(raw) {
-    if (!raw || typeof raw !== 'object') return {};
+    if (!raw) return {};
+    let obj = raw;
+    if (typeof raw === 'string') {
+        const str = raw.trim();
+        if (!str) return {};
+        try { obj = JSON.parse(str); } catch { return {}; }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
     const out = {};
-    for (const [k, v] of Object.entries(raw)) {
+    for (const [k, v] of Object.entries(obj)) {
         const key = String(k || '').trim();
         if (!key) continue;
-        if (typeof v === 'string') {
-            out[key] = { key, desc: v.trim(), mesId: null };
-        } else if (v && typeof v === 'object') {
-            out[key] = {
-                key,
-                desc: String(v.desc || '').trim(),
-                mesId: typeof v.mesId === 'number' ? v.mesId : null,
-            };
-        }
+        if (typeof v === 'string') out[key] = { key, desc: v.trim(), mesId: null };
+        else if (v && typeof v === 'object') {
+            out[key] = { key, desc: String(v.desc || '').trim(), mesId: typeof v.mesId === 'number' ? v.mesId : null };
+        } else out[key] = { key, desc: '', mesId: null };
     }
     return out;
 }
@@ -69,13 +77,12 @@ export function pruneUnlockedLocks(locksMap, localKeys) {
     return next;
 }
 
-export function formatPendingLocksHint(locksMap, localKeys) {
-    const pending = Object.values(pruneUnlockedLocks(locksMap, localKeys));
-    if (!pending.length) return '';
-    const lines = pending.map((entry) => (
-        entry.desc ? `- ${entry.key}：${entry.desc}` : `- ${entry.key}`
-    ));
-    return `【待解锁的锁（跨回溯保留）】\n${lines.join('\n')}\n若玩家在本路线得知了对应真相或达成死亡结局，请用 @var(local:keys, assign, 对应钥匙ID) 发放钥匙。`;
+export function serializePendingLocks(locksMap) {
+    const entries = Object.values(normalizePendingLocks(locksMap));
+    if (!entries.length) return '';
+    const flat = {};
+    for (const entry of entries) flat[entry.key] = entry.desc || '';
+    return JSON.stringify(flat);
 }
 
 export function applyChoiceLocksToOverlay(overlayEl, locks = [], localKeys = []) {
@@ -83,14 +90,12 @@ export function applyChoiceLocksToOverlay(overlayEl, locks = [], localKeys = [])
     const buttons = Array.from(overlayEl.querySelectorAll('.stge-choice-btn'));
     if (!buttons.length) return;
     const unlocked = new Set(parseLocalKeys(localKeys));
-
     for (const lock of locks) {
         const key = String(lock?.key || '').trim();
         if (!key) continue;
         const idx = Math.max(0, Math.min(buttons.length - 1, (Number(lock?.target) || 1) - 1));
         const btn = buttons[idx];
         if (!btn) continue;
-
         if (unlocked.has(key)) {
             btn.classList.add('is-unlocked');
             const badge = overlayEl.ownerDocument.createElement('span');
@@ -100,8 +105,7 @@ export function applyChoiceLocksToOverlay(overlayEl, locks = [], localKeys = [])
         } else {
             btn.classList.add('is-locked');
             btn.disabled = true;
-            if (lock?.desc) btn.title = `未解锁：${lock.desc}`;
-            else btn.title = `需要钥匙：${key}`;
+            btn.title = lock?.desc ? `未解锁：${lock.desc}` : `需要钥匙：${key}`;
             const badge = overlayEl.ownerDocument.createElement('span');
             badge.className = 'stge-choice-lock-tag';
             badge.textContent = '已上锁';

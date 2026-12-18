@@ -1,13 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { DEFAULT_ENABLED_DIRECTIVES, CUE_TYPE } from '../core/constants.js';
 import { parseScriptWithErrors } from '../core/script-parser.js';
 import {
     parseLocalKeys,
     hasUnlockedKey,
+    normalizePendingLocks,
     registerPendingLock,
     pruneUnlockedLocks,
-    formatPendingLocksHint,
+    serializePendingLocks,
 } from '../core/lock-system.js';
 
 describe('core/lock-system', () => {
@@ -40,19 +42,30 @@ describe('core/lock-system', () => {
         assert.equal(hasUnlockedKey(['不在场证明'], '其他'), false);
     });
 
-    it('registers pending locks, formats AI hint, and prunes unlocked locks', () => {
-        let map = {};
-        map = registerPendingLock(map, { key: '不在场证明', desc: '质问她昨晚到底在哪里', mesId: 2 });
-        map = registerPendingLock(map, { key: '千枝实是狼', desc: '', mesId: 5 });
+    it('syncs pending locks through JSON string format and prunes unlocked entries', () => {
+        let raw = '';
+        raw = serializePendingLocks(registerPendingLock(raw, { key: '不在场证明', desc: '质问她昨晚到底在哪里', mesId: 2 }));
+        raw = serializePendingLocks(registerPendingLock(raw, { key: '千枝实是狼', desc: '', mesId: 5 }));
 
-        const hint = formatPendingLocksHint(map, []);
-        assert.ok(hint.includes('不在场证明：质问她昨晚到底在哪里'));
-        assert.ok(hint.includes('千枝实是狼'));
-        assert.ok(hint.includes('@var(local:keys, assign, 对应钥匙ID)'));
+        assert.deepEqual(JSON.parse(raw), {
+            '不在场证明': '质问她昨晚到底在哪里',
+            '千枝实是狼': '',
+        });
 
-        const pruned = pruneUnlockedLocks(map, ['不在场证明']);
-        assert.equal(Object.keys(pruned).length, 1);
-        assert.ok(pruned['千枝实是狼']);
-        assert.equal(formatPendingLocksHint(pruned, ['千枝实是狼']), '');
+        const parsed = normalizePendingLocks(raw);
+        assert.equal(parsed['不在场证明'].desc, '质问她昨晚到底在哪里');
+        assert.equal(parsed['千枝实是狼'].desc, '');
+
+        const afterOne = serializePendingLocks(pruneUnlockedLocks(raw, ['不在场证明']));
+        assert.deepEqual(JSON.parse(afterOne), { '千枝实是狼': '' });
+
+        const afterAll = serializePendingLocks(pruneUnlockedLocks(afterOne, ['千枝实是狼']));
+        assert.equal(afterAll, '');
+    });
+
+    it('does not inject pending locks automatically in prompt-injector.js', () => {
+        const src = fs.readFileSync(new URL('../core/prompt-injector.js', import.meta.url), 'utf8');
+        assert.equal(src.includes('getPendingLocksHint'), false);
+        assert.equal(src.includes('pendingLocksHint'), false);
     });
 });

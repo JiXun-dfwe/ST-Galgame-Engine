@@ -692,15 +692,11 @@ export class PromptInjector {
                 varDirectiveEnabled: activeDirs.var !== false,
             })
             : '';
-        const pendingLocksHint = (activeDirs?.lock && typeof window !== 'undefined')
-            ? String(window.STGalgameEngine?.getPendingLocksHint?.() || '').trim()
-            : '';
         const metaSenseHint = (activeDirs?.meta_sense && typeof window !== 'undefined')
             ? String(window.STGalgameEngine?.getMetaSenseHint?.() || '').trim()
             : '';
-        const extraHints = [metaSenseHint, pendingLocksHint].filter(Boolean).join('\n\n');
-        const mergedVarStateBlock = extraHints
-            ? (varStateBlock ? `${varStateBlock}\n\n${extraHints}` : extraHints)
+        const mergedVarStateBlock = metaSenseHint
+            ? (varStateBlock ? `${varStateBlock}\n\n${metaSenseHint}` : metaSenseHint)
             : varStateBlock;
         const varStateStandalone = Boolean(mergedVarStateBlock) && (varStatePosition !== 'follow_stage' || !stageStateEnabled);
 

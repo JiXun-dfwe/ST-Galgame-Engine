@@ -820,6 +820,7 @@ export class DialoguePlayer {
                 const chosenLabels = Array.isArray(anchorInfo?.chosen) ? anchorInfo.chosen : [];
                 const tamper = this.metaEffects?.consumeChoiceTamper?.() || null;
                 const locks = this._pendingChoiceLocks.splice(0, this._pendingChoiceLocks.length);
+                window.STGalgameEngine?.prunePendingLocks?.();
                 const localKeys = window.STGalgameEngine?.getLocalKeys?.() || [];
                 const applyLocks = locks.length ? (el) => applyChoiceLocksToOverlay(el, locks, localKeys) : null;
                 const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels, tamper, attachTamper: this.metaEffects?.attachChoiceTamper, applyLocks });
