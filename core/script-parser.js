@@ -501,6 +501,13 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
         return { type: CUE_TYPE.FAKE_ALERT, title, body, buttons: buttons.length ? buttons : ['确定'], style, blocking: true };
     }
 
+    if (cmd === 'lock' && rawInner) {
+        const target = Math.max(1, Number(named.target ?? args[0] ?? 1) || 1);
+        const key = stripOuterQuotes(String(named.key || args[1] || '')).trim();
+        const desc = stripOuterQuotes(String(named.desc || named.hint || args.slice(2).join(', ') || '')).trim();
+        return key ? { type: CUE_TYPE.LOCK, target, key, desc, blocking: false } : null;
+    }
+
     if (cmd === 'choice_tamper' && rawInner) {
         const mode = stripOuterQuotes(String(named.mode || args[0] || 'off')).trim().toLowerCase();
         const target = Number(named.target ?? args[1] ?? 1) || 1;

@@ -403,7 +403,7 @@ export class StageRenderer {
         this.bannerBoxEl.setAttribute('aria-hidden', 'true');
     }
 
-    showChoices(options = [], { chosenLabels = [], tamper = null, attachTamper = null } = {}) {
+    showChoices(options = [], { chosenLabels = [], tamper = null, attachTamper = null, applyLocks = null } = {}) {
         const chosenSet = new Set((chosenLabels || []).map(s => String(s || '').trim()).filter(Boolean));
         this.hideChoices();
         if (!this.choiceOverlayEl || !Array.isArray(options) || options.length === 0) {
@@ -437,6 +437,7 @@ export class StageRenderer {
             });
             this.choiceOverlayEl.classList.add('is-visible');
             this.choiceOverlayEl.setAttribute('aria-hidden', 'false');
+            if (typeof applyLocks === 'function') applyLocks(this.choiceOverlayEl);
             if (tamper && typeof attachTamper === 'function') {
                 this._choiceTamperCleanup = attachTamper(this.choiceOverlayEl, options, tamper, (opt) => {
                     const res = this._choiceResolver;

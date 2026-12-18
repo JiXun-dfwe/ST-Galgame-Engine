@@ -3,6 +3,7 @@ import { CUE_TYPE, SNAPSHOT_KEY, getScopedCgAlbum } from '../core/constants.js';
 import { applySingleCueToSnapshot, createEmptySnapshot, collectEndingCgSlides } from '../core/state-snapshot.js';
 import { isTimelinesModalOpen } from '../core/timelines-bridge.js';
 import { isBranchTreeModalOpen } from '../ui/branch-tree-modal.js';
+import { applyChoiceLocksToOverlay } from '../core/lock-system.js';
 
 /**
  * Unified Event-Driven Stage / Audio / TTS Controller.
@@ -42,6 +43,7 @@ export class DialoguePlayer {
         this._lastDialogueCue = null;
         this._cueQueue = Promise.resolve();
         this._branchSaveTimer = null;
+        this._pendingChoiceLocks = [];
 
         this._bindGlobalEvents();
     }
@@ -523,6 +525,7 @@ export class DialoguePlayer {
         this._cueQueue = Promise.resolve();
         this.stageRenderer?.hideChoices?.();
         this.metaEffects?.resetTransient?.();
+        this._pendingChoiceLocks = [];
         this.ttsRouter?.abortAll();
         this.streamingPlayer?.teardown();
     }
@@ -816,7 +819,10 @@ export class DialoguePlayer {
                 const anchorInfo = anchorName ? this.tavernBridge?.getChoiceAnchorInfo(anchorName) : null;
                 const chosenLabels = Array.isArray(anchorInfo?.chosen) ? anchorInfo.chosen : [];
                 const tamper = this.metaEffects?.consumeChoiceTamper?.() || null;
-                const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels, tamper, attachTamper: this.metaEffects?.attachChoiceTamper });
+                const locks = this._pendingChoiceLocks.splice(0, this._pendingChoiceLocks.length);
+                const localKeys = window.STGalgameEngine?.getLocalKeys?.() || [];
+                const applyLocks = locks.length ? (el) => applyChoiceLocksToOverlay(el, locks, localKeys) : null;
+                const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels, tamper, attachTamper: this.metaEffects?.attachChoiceTamper, applyLocks });
                 if (!picked || session !== this._sessionId) break;
                 const settings = this.getSettings();
                 const pickedLabel = picked.label || picked.raw;
@@ -928,6 +934,14 @@ export class DialoguePlayer {
                     buttons: cue.buttons || ['确定'],
                     style: cue.style || 'native',
                 });
+                break;
+            }
+            case CUE_TYPE.LOCK: {
+                const lockEntry = { target: cue.target || 1, key: cue.key || '', desc: cue.desc || '' };
+                if (lockEntry.key) {
+                    this._pendingChoiceLocks.push(lockEntry);
+                    window.STGalgameEngine?.registerPendingLock?.({ key: lockEntry.key, desc: lockEntry.desc, mesId });
+                }
                 break;
             }
             case CUE_TYPE.CHOICE_TAMPER: {

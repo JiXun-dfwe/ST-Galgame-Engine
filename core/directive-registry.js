@@ -653,6 +653,16 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['元感知', '抓包'],
         example: '@meta_sense',
     }),
+    reg('lock', 'flow', '给紧接着的 @choice 指定选项上锁，直到 local:keys 中出现对应钥匙ID。未解锁前会自动记入待解锁清单提示后续 AI 发放钥匙。', {
+        params: [
+            p('选项序号', '要上锁的选项编号（从1开始）', { required: true }),
+            p('钥匙ID', '唯一钥匙标识（后续用 @var(local:keys, assign, 钥匙ID) 发放）', { required: true }),
+            p('提示说明', '可选，告诉后续 AI 与玩家这把锁对应什么真相/剧情', { required: false }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['锁选项', '上锁', '钥匙锁'],
+        example: '@lock(2, 不在场证明, 质问她昨晚到底在哪里)',
+    }),
 ]);
 
 export const BUILTIN_DIRECTIVE_MAP = Object.freeze(

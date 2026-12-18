@@ -8,6 +8,7 @@ export const AT_DIRECTIVE_NAMES = Object.freeze([
     'ui', 'caption', 'title', 'cinema', 'vignette', 'eyelid', 'speed', 'autonext', 'textstyle', 'bgm_filter', 'bgm_vol', 'sfx_loop', 'cg_motion', 'overlay',
     'choice', 'branch', 'endbranch', 'var', 'rand', 'slash', 'jump', 'ending',
     'ghost_type', 'ui_hijack', 'fake_alert', 'choice_tamper', 'cursor', 'toast_whisper', 'backlog_glitch', 'meta_sense',
+    'lock',
 ]);
 
 export const CUE_TYPE = Object.freeze({
@@ -62,6 +63,7 @@ export const CUE_TYPE = Object.freeze({
     CURSOR: 'cursor',
     TOAST_WHISPER: 'toast_whisper',
     BACKLOG_GLITCH: 'backlog_glitch',
+    LOCK: 'lock',
     DIALOGUE: 'dialogue',
     THOUGHT: 'thought',
     NARRATION: 'narration',
@@ -529,6 +531,7 @@ export const DIRECTIVE_TOGGLE_DEFS = Object.freeze([
     { key: 'toast_whisper', label: '@toast_whisper 私信气泡通知', group: '入侵与第四面墙', defaultEnabled: false },
     { key: 'backlog_glitch', label: '@backlog_glitch 回看记录污染', group: '入侵与第四面墙', defaultEnabled: false },
     { key: 'meta_sense', label: '@meta_sense 元行为抓包感知', group: '入侵与第四面墙', defaultEnabled: false },
+    { key: 'lock', label: '@lock 钥匙锁选项', group: '舞台与节奏', defaultEnabled: false },
 ]);
 
 export const DEFAULT_ENABLED_DIRECTIVES = Object.freeze(

@@ -5458,3 +5458,26 @@ body.stge-meta-cursor-hide * {
 .stge-meta-backlog-corrupt {
     filter: contrast(1.08) saturate(1.15);
 }
+
+/* === @lock Key-Lock Companion Styling === */
+.stge-choice-btn.is-locked {
+    opacity: 0.5;
+    cursor: not-allowed !important;
+    filter: grayscale(0.75);
+}
+.stge-choice-btn.is-unlocked {
+    border-color: rgba(250, 204, 21, 0.72) !important;
+    box-shadow: 0 0 12px rgba(250, 204, 21, 0.28);
+}
+.stge-choice-lock-tag {
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.75em;
+    background: rgba(148, 163, 184, 0.25);
+    color: #e2e8f0;
+}
+.stge-choice-lock-tag.is-unlocked {
+    background: rgba(250, 204, 21, 0.24);
+    color: #fde68a;
+}

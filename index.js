@@ -17,6 +17,7 @@ import { TavernBridge } from './core/tavern-bridge.js';
 import { ensureRegexPresetsInstalled, setRegexPresetsEnabled } from './core/regex-manager.js';
 import { attachTimelinesBridge } from './core/timelines-bridge.js';
 import { createMetaBehaviorTracker, createMetaEffectsController, pickMetaWhisperLine } from './core/meta-effects.js';
+import { registerPendingLock as registerLockEntry, pruneUnlockedLocks, formatPendingLocksHint, parseLocalKeys } from './core/lock-system.js';
 import { initBranchTreeModal, openBranchTreeModal } from './ui/branch-tree-modal.js';
 import { StageRenderer } from './engine/stage-renderer.js';
 import { DialoguePlayer } from './engine/dialogue-player.js';
@@ -549,6 +550,33 @@ function initExtension() {
         openWorkbench: () => runtime.spriteWorkbench.openWorkbench(),
         resetMetaEffects: () => runtime.metaEffects?.resetAll?.(),
         handleMetaEscape: (e) => runtime.metaEffects?.handleEscapeKey?.(e),
+        getLocalKeys: () => {
+            const ctx = getContext();
+            return parseLocalKeys(ctx?.variables?.local?.get?.('keys'));
+        },
+        registerPendingLock: ({ key, desc, mesId = null } = {}) => {
+            const ctx = getContext();
+            const meta = ctx?.chatMetadata;
+            if (!meta || !key) return;
+            const localKeys = parseLocalKeys(ctx?.variables?.local?.get?.('keys'));
+            const next = pruneUnlockedLocks(registerLockEntry(meta.stge_pending_locks, { key, desc, mesId }), localKeys);
+            meta.stge_pending_locks = next;
+            ctx?.saveMetadata?.();
+        },
+        getPendingLocksHint: () => {
+            const s = getSettings();
+            if (!s?.enabledDirectives?.lock) return '';
+            const ctx = getContext();
+            const meta = ctx?.chatMetadata;
+            if (!meta?.stge_pending_locks) return '';
+            const localKeys = parseLocalKeys(ctx?.variables?.local?.get?.('keys'));
+            const pruned = pruneUnlockedLocks(meta.stge_pending_locks, localKeys);
+            if (Object.keys(pruned).length !== Object.keys(meta.stge_pending_locks).length) {
+                meta.stge_pending_locks = pruned;
+                ctx?.saveMetadata?.();
+            }
+            return formatPendingLocksHint(pruned, localKeys);
+        },
         getMetaSenseHint: () => {
             const s = getSettings();
             if (!s?.enabledDirectives?.meta_sense) return '';
