@@ -47,7 +47,7 @@ export const DEFAULT_META_WHISPER_POOLS = Object.freeze({
         '别急着退出，我话还没说完呢。',
     ]),
     esc2: Object.freeze([
-        '真的要强行断开吗？（再按一次 Esc 解除）',
+        '真的要强行断开吗？',
         '手别抖……再按一次，我就放你走。',
     ]),
     reload1: Object.freeze([
