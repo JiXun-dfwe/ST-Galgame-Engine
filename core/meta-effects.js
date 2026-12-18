@@ -172,7 +172,7 @@ export function createMetaBehaviorTracker() {
     }
 
     function recordSwipe(now = Date.now()) {
-        state.swipeStreak = (now - state.lastSwipeAt > 120000) ? 1 : state.swipeStreak + 1;
+        state.swipeStreak = (now - state.lastSwipeAt > 300000) ? 1 : state.swipeStreak + 1;
         state.lastSwipeAt = now;
     }
 
@@ -289,7 +289,7 @@ export function createMetaBehaviorTracker() {
         const hh = String(date.getHours()).padStart(2, '0');
         const mm = String(date.getMinutes()).padStart(2, '0');
         if (bucket === '深夜') parts.push(`玩家现实时间已进入${bucket}（${hh}:${mm}）`);
-        if (state.slCount > 0 && now - state.lastSlAt < 300000) {
+        if (state.slCount > 0 && now - state.lastSlAt < 1800000) {
             parts.push(`玩家刚刚通过分支树回溯了剧情（本会话累计 ${state.slCount} 次 SL）`);
         }
         if (state.swipeStreak >= 2) {
@@ -301,25 +301,25 @@ export function createMetaBehaviorTracker() {
         if (state.lastAlertChoice) {
             parts.push(`玩家在系统弹窗中选择了「${state.lastAlertChoice}」`);
         }
-        if (state.editedAiCount > 0 && now - state.lastEditAt < 300000) {
+        if (state.editedAiCount > 0 && now - state.lastEditAt < 1800000) {
             parts.push(`玩家刚才手动编辑/修改了角色的历史台词（共 ${state.editedAiCount} 次）`);
         }
-        if (state.editedUserCount > 0 && now - state.lastEditAt < 300000) {
+        if (state.editedUserCount > 0 && now - state.lastEditAt < 1800000) {
             parts.push(`玩家刚才修改了自己发出的消息（共 ${state.editedUserCount} 次）`);
         }
-        if (state.deletedCount > 0 && now - state.lastDeleteAt < 300000) {
+        if (state.deletedCount > 0 && now - state.lastDeleteAt < 1800000) {
             parts.push(`玩家刚才删除了 ${state.deletedCount} 条对话记录`);
         }
-        if (state.hesitateCount > 0 && now - state.lastHesitateAt < 180000) {
+        if (state.hesitateCount > 0 && now - state.lastHesitateAt < 600000) {
             parts.push(`玩家刚才在输入框打了约 ${state.hesitatePeakLen} 个字又全部删掉没有发送`);
         }
-        if (state.otherCharName && now - state.lastCharReturnAt < 300000) {
+        if (state.otherCharName && now - state.lastCharReturnAt < 1800000) {
             parts.push(`玩家刚才切去找「${state.otherCharName}」待了约 ${formatDurationShort(state.otherCharAwayMs)} 才回来`);
         }
-        if (state.escAttempts > 0 && now - state.lastEscAt < 180000) {
+        if (state.escAttempts > 0 && now - state.lastEscAt < 600000) {
             parts.push(`玩家刚才试图按 Esc 挣脱当前演出（累计 ${state.escAttempts} 次）`);
         }
-        if (state.reloadCount > 0 && now - state.lastReloadAt < 300000) {
+        if (state.reloadCount > 0 && now - state.lastReloadAt < 1800000) {
             parts.push(`玩家刚才刷新了页面/按了 F5（本会话累计 ${state.reloadCount} 次）`);
         }
         if (!parts.length) return '';
