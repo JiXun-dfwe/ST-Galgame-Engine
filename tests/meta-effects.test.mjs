@@ -73,4 +73,27 @@ describe('core/meta-effects & fourth-wall directives', () => {
         tracker.recordUserMessage();
         assert.equal(tracker.getSnapshot().swipeStreak, 0);
     });
+
+    it('tracks message edits, deletions, draft hesitation, and cross-character switching', () => {
+        const store = new Map();
+        const storage = {
+            getItem: (k) => store.get(k) ?? null,
+            setItem: (k, v) => store.set(k, v),
+        };
+        const t0 = new Date('2026-12-19T14:00:00+09:00').getTime();
+        const tracker = createMetaBehaviorTracker();
+        tracker.recordChatSwitch({ charName: '爱丽丝', now: t0, storage });
+        tracker.recordChatSwitch({ charName: '露西', now: t0 + 10000, storage });
+        tracker.recordChatSwitch({ charName: '爱丽丝', now: t0 + 130000, storage });
+        tracker.recordMessageEdited({ isUser: false, now: t0 + 131000 });
+        tracker.recordMessageDeleted({ count: 2, now: t0 + 132000 });
+        tracker.recordDraftHesitation({ peakLength: 14, now: t0 + 133000 });
+
+        const hint = tracker.formatHint({ now: t0 + 134000, date: new Date(t0 + 134000) });
+        assert.ok(hint.includes('露西'));
+        assert.ok(hint.includes('2分钟'));
+        assert.ok(hint.includes('编辑/修改了角色的历史台词'));
+        assert.ok(hint.includes('删除了 2 条对话记录'));
+        assert.ok(hint.includes('14 个字'));
+    });
 });

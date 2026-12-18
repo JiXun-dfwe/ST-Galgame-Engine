@@ -50,7 +50,22 @@ export function createMetaBehaviorTracker() {
         lastAwayMs: 0,
         lastHiddenAt: 0,
         lastAlertChoice: '',
+        editedAiCount: 0,
+        editedUserCount: 0,
+        lastEditAt: 0,
+        deletedCount: 0,
+        lastDeleteAt: 0,
+        hesitateCount: 0,
+        hesitatePeakLen: 0,
+        lastHesitateAt: 0,
+        otherCharName: '',
+        otherCharAwayMs: 0,
+        lastCharReturnAt: 0,
     };
+    let peakDraftLen = 0;
+    let onDraftInput = null;
+    let draftEl = null;
+    const STORAGE_KEY = 'stge_meta_last_char_v1';
     let onVisChange = null;
     let attachedDoc = null;
 
@@ -71,12 +86,31 @@ export function createMetaBehaviorTracker() {
             }
         };
         doc.addEventListener('visibilitychange', onVisChange);
+        const ta = doc.getElementById?.('send_textarea');
+        if (ta) {
+            draftEl = ta;
+            onDraftInput = () => {
+                const len = String(ta.value || '').trim().length;
+                if (len > peakDraftLen) {
+                    peakDraftLen = len;
+                } else if (len === 0 && peakDraftLen >= 8) {
+                    recordDraftHesitation({ peakLength: peakDraftLen });
+                    peakDraftLen = 0;
+                }
+            };
+            ta.addEventListener('input', onDraftInput);
+        }
     }
 
     function detach() {
         if (attachedDoc && onVisChange) {
             attachedDoc.removeEventListener('visibilitychange', onVisChange);
         }
+        if (draftEl && onDraftInput) {
+            draftEl.removeEventListener('input', onDraftInput);
+        }
+        draftEl = null;
+        onDraftInput = null;
         attachedDoc = null;
         onVisChange = null;
     }
@@ -93,6 +127,49 @@ export function createMetaBehaviorTracker() {
 
     function recordUserMessage() {
         state.swipeStreak = 0;
+        peakDraftLen = 0;
+    }
+
+    function recordMessageEdited({ isUser = false, now = Date.now() } = {}) {
+        if (isUser) state.editedUserCount += 1;
+        else state.editedAiCount += 1;
+        state.lastEditAt = now;
+    }
+
+    function recordMessageDeleted({ count = 1, now = Date.now() } = {}) {
+        state.deletedCount += Math.max(1, Number(count) || 1);
+        state.lastDeleteAt = now;
+    }
+
+    function recordDraftHesitation({ peakLength = 0, now = Date.now() } = {}) {
+        state.hesitateCount += 1;
+        state.hesitatePeakLen = Math.max(state.hesitatePeakLen, Number(peakLength) || 0);
+        state.lastHesitateAt = now;
+    }
+
+    function recordChatSwitch({ charName = '', now = Date.now(), storage = (typeof localStorage !== 'undefined' ? localStorage : null) } = {}) {
+        const cur = String(charName || '').trim();
+        if (!cur) return;
+        let prev = null;
+        try {
+            const raw = storage?.getItem(STORAGE_KEY);
+            if (raw) prev = JSON.parse(raw);
+        } catch { prev = null; }
+        if (prev && prev.charName && prev.charName !== cur) {
+            const prevChar = String(prev.charName).trim();
+            if (prev.returnTo === cur && prev.leftAt) {
+                state.otherCharName = prevChar;
+                state.otherCharAwayMs = Math.max(0, now - Number(prev.leftAt || now));
+                state.lastCharReturnAt = now;
+            }
+        }
+        try {
+            storage?.setItem(STORAGE_KEY, JSON.stringify({
+                charName: cur,
+                leftAt: now,
+                returnTo: prev?.charName && prev.charName !== cur ? prev.charName : (prev?.returnTo || ''),
+            }));
+        } catch { /* ignore quota */ }
     }
 
     function recordAlertChoice(label = '') {
@@ -104,9 +181,16 @@ export function createMetaBehaviorTracker() {
     }
 
     function reset() {
+        peakDraftLen = 0;
         state = {
             slCount: 0, lastSlAt: 0, swipeStreak: 0, lastSwipeAt: 0,
             awayCount: 0, lastAwayMs: 0, lastHiddenAt: 0, lastAlertChoice: '',
+            editedAiCount: 0, editedUserCount: 0, lastEditAt: 0,
+            deletedCount: 0, lastDeleteAt: 0,
+            hesitateCount: 0, hesitatePeakLen: 0, lastHesitateAt: 0,
+            otherCharName: state.otherCharName,
+            otherCharAwayMs: state.otherCharAwayMs,
+            lastCharReturnAt: state.lastCharReturnAt,
         };
     }
 
@@ -128,12 +212,28 @@ export function createMetaBehaviorTracker() {
         if (state.lastAlertChoice) {
             parts.push(`玩家在系统弹窗中选择了「${state.lastAlertChoice}」`);
         }
+        if (state.editedAiCount > 0 && now - state.lastEditAt < 300000) {
+            parts.push(`玩家刚才手动编辑/修改了角色的历史台词（共 ${state.editedAiCount} 次）`);
+        }
+        if (state.editedUserCount > 0 && now - state.lastEditAt < 300000) {
+            parts.push(`玩家刚才修改了自己发出的消息（共 ${state.editedUserCount} 次）`);
+        }
+        if (state.deletedCount > 0 && now - state.lastDeleteAt < 300000) {
+            parts.push(`玩家刚才删除了 ${state.deletedCount} 条对话记录`);
+        }
+        if (state.hesitateCount > 0 && now - state.lastHesitateAt < 180000) {
+            parts.push(`玩家刚才在输入框打了约 ${state.hesitatePeakLen} 个字又全部删掉没有发送`);
+        }
+        if (state.otherCharName && now - state.lastCharReturnAt < 300000) {
+            parts.push(`玩家刚才切去找「${state.otherCharName}」待了约 ${formatDurationShort(state.otherCharAwayMs)} 才回来`);
+        }
         if (!parts.length) return '';
         return `【元行为感知（仅在契合角色性格与剧情时自然吐槽，勿生硬播报）】\n- ${parts.join('\n- ')}`;
     }
 
     return {
         attach, detach, recordBranchJump, recordSwipe, recordUserMessage,
+        recordMessageEdited, recordMessageDeleted, recordDraftHesitation, recordChatSwitch,
         recordAlertChoice, getSnapshot, formatHint, reset,
     };
 }

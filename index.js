@@ -334,6 +334,7 @@ function bindLifecycleEvents() {
         const chat = getContext().chat || [];
         const idx = typeof messageIndex === 'number' ? messageIndex : chat.length - 1;
         if (idx < 0 || idx >= chat.length) return;
+        runtime.metaTracker?.recordMessageEdited?.({ isUser: Boolean(chat[idx]?.is_user) });
         runtime.dialoguePlayer?.clearFloorErrors?.(idx, { keepParse: false });
         runtime.dialoguePlayer?.abortPlayback();
         runtime.cgOrchestrator?.abortAll();
@@ -363,6 +364,7 @@ function bindLifecycleEvents() {
     };
 
     if (event_types.MESSAGE_EDITED) eventSource.on(event_types.MESSAGE_EDITED, onMessageEdited);
+    if (event_types.MESSAGE_DELETED) eventSource.on(event_types.MESSAGE_DELETED, () => runtime.metaTracker?.recordMessageDeleted?.({ count: 1 }));
 
     if (event_types.MESSAGE_SENT) {
         eventSource.on(event_types.MESSAGE_SENT, () => {
@@ -375,6 +377,9 @@ function bindLifecycleEvents() {
             runtime.takeoverPrefetcher?.invalidate('chat_changed');
             runtime.metaEffects?.resetAll?.();
             runtime.metaTracker?.reset?.();
+            const ctxNow = getContext();
+            const curCharName = String(ctxNow?.characters?.[ctxNow?.characterId]?.name || ctxNow?.name2 || '').trim();
+            if (curCharName) runtime.metaTracker?.recordChatSwitch?.({ charName: curCharName });
             runtime.dialoguePlayer?.abortPlayback();
             runtime.dialoguePlayer?.clearAllFloorErrors?.();
             runtime.cgOrchestrator?.abortAll();
