@@ -475,6 +475,18 @@ function initExtension() {
     runtime.metaTracker = createMetaBehaviorTracker();
     runtime.metaTracker.attach(document);
     runtime.metaEffects = createMetaEffectsController({ getSettings, tracker: runtime.metaTracker });
+    const reloadInfo = runtime.metaTracker.detectReloadOnBoot();
+    if (reloadInfo?.reloaded) {
+        setTimeout(() => {
+            const sNow = getSettings();
+            if (!sNow?.enabled || !sNow?.enabledDirectives?.meta_sense) return;
+            const msg = reloadInfo.count >= 2
+                ? `……已经刷新第 ${reloadInfo.count} 次了哦。
+刷新是没用的。`
+                : '……刚才刷新页面那一下，我看见了。';
+            runtime.metaEffects?.showToastWhisper?.({ text: msg });
+        }, 1200);
+    }
     runtime.dialoguePlayer = new DialoguePlayer({
         metaEffects: runtime.metaEffects,
         stageRenderer: runtime.stageRenderer,
@@ -530,6 +542,7 @@ function initExtension() {
         runtime,
         openWorkbench: () => runtime.spriteWorkbench.openWorkbench(),
         resetMetaEffects: () => runtime.metaEffects?.resetAll?.(),
+        handleMetaEscape: (e) => runtime.metaEffects?.handleEscapeKey?.(e),
         getMetaSenseHint: () => {
             const s = getSettings();
             if (!s?.enabledDirectives?.meta_sense) return '';

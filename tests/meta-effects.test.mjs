@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_ENABLED_DIRECTIVES, CUE_TYPE, getAutoResetMeta } from '../core/constants.js';
 import { parseScriptWithErrors } from '../core/script-parser.js';
-import { createMetaBehaviorTracker } from '../core/meta-effects.js';
+import { createMetaBehaviorTracker, createMetaEffectsController } from '../core/meta-effects.js';
 
 describe('core/meta-effects & fourth-wall directives', () => {
     it('registers all meta directives with defaultEnabled=false', () => {
@@ -95,5 +95,37 @@ describe('core/meta-effects & fourth-wall directives', () => {
         assert.ok(hint.includes('编辑/修改了角色的历史台词'));
         assert.ok(hint.includes('删除了 2 条对话记录'));
         assert.ok(hint.includes('14 个字'));
+    });
+
+    it('detects F5 reloads via storage and applies Esc resistance before hard reset', () => {
+        const store = new Map();
+        const storage = {
+            getItem: (k) => store.get(k) ?? null,
+            setItem: (k, v) => store.set(k, v),
+        };
+        const t0 = new Date('2026-12-19T14:00:00+09:00').getTime();
+        const tracker = createMetaBehaviorTracker();
+        tracker.markReloadPending(t0, storage);
+        const boot = tracker.detectReloadOnBoot(t0 + 3000, storage);
+        assert.equal(boot.reloaded, true);
+        assert.equal(boot.count, 1);
+
+        const controller = createMetaEffectsController({ tracker });
+        controller.setBacklogGlitch({ mode: 'redact' });
+        assert.equal(controller.hasActiveEffects(), true);
+
+        const r1 = controller.handleEscapeKey(null, t0 + 4000);
+        const r2 = controller.handleEscapeKey(null, t0 + 4500);
+        assert.equal(r1.reset, false);
+        assert.equal(r2.reset, false);
+        assert.equal(controller.hasActiveEffects(), true);
+
+        const r3 = controller.handleEscapeKey(null, t0 + 5000);
+        assert.equal(r3.reset, true);
+        assert.equal(controller.hasActiveEffects(), false);
+
+        const hint = tracker.formatHint({ now: t0 + 5500, date: new Date(t0 + 5500) });
+        assert.ok(hint.includes('刷新了页面'));
+        assert.ok(hint.includes('试图按 Esc'));
     });
 });

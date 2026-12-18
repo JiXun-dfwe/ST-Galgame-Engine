@@ -39,7 +39,7 @@ function ensureEscListener() {
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         if (!_openDialogStack.length) {
-            window.STGalgameEngine?.resetMetaEffects?.();
+            window.STGalgameEngine?.handleMetaEscape?.(e);
             return;
         }
         if (document.querySelector('dialog.popup[open], .popup:not([style*="display: none"])')) return;

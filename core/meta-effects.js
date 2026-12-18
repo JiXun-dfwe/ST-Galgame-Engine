@@ -61,7 +61,13 @@ export function createMetaBehaviorTracker() {
         otherCharName: '',
         otherCharAwayMs: 0,
         lastCharReturnAt: 0,
+        escAttempts: 0,
+        lastEscAt: 0,
+        reloadCount: 0,
+        lastReloadAt: 0,
     };
+    const RELOAD_STORAGE_KEY = 'stge_meta_reload_v1';
+    let onBeforeUnload = null;
     let peakDraftLen = 0;
     let onDraftInput = null;
     let draftEl = null;
@@ -86,6 +92,10 @@ export function createMetaBehaviorTracker() {
             }
         };
         doc.addEventListener('visibilitychange', onVisChange);
+        if (typeof window !== 'undefined') {
+            onBeforeUnload = () => markReloadPending();
+            window.addEventListener('beforeunload', onBeforeUnload);
+        }
         const ta = doc.getElementById?.('send_textarea');
         if (ta) {
             draftEl = ta;
@@ -111,6 +121,10 @@ export function createMetaBehaviorTracker() {
         }
         draftEl = null;
         onDraftInput = null;
+        if (typeof window !== 'undefined' && onBeforeUnload) {
+            window.removeEventListener('beforeunload', onBeforeUnload);
+        }
+        onBeforeUnload = null;
         attachedDoc = null;
         onVisChange = null;
     }
@@ -172,6 +186,44 @@ export function createMetaBehaviorTracker() {
         } catch { /* ignore quota */ }
     }
 
+    function recordEscAttempt(now = Date.now()) {
+        state.escAttempts += 1;
+        state.lastEscAt = now;
+    }
+
+    function markReloadPending(now = Date.now(), storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+        try {
+            const raw = storage?.getItem(RELOAD_STORAGE_KEY);
+            const prev = raw ? JSON.parse(raw) : {};
+            storage?.setItem(RELOAD_STORAGE_KEY, JSON.stringify({
+                pendingAt: now,
+                count: Number(prev?.count || 0),
+            }));
+        } catch { /* ignore */ }
+    }
+
+    function detectReloadOnBoot(now = Date.now(), storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+        try {
+            const raw = storage?.getItem(RELOAD_STORAGE_KEY);
+            if (!raw) return { reloaded: false, count: 0 };
+            const prev = JSON.parse(raw);
+            const pendingAt = Number(prev?.pendingAt || 0);
+            const isRecentReload = pendingAt > 0 && (now - pendingAt) < 120000;
+            if (!isRecentReload) return { reloaded: false, count: Number(prev?.count || 0) };
+            const nextCount = Number(prev?.count || 0) + 1;
+            state.reloadCount = nextCount;
+            state.lastReloadAt = now;
+            storage?.setItem(RELOAD_STORAGE_KEY, JSON.stringify({
+                pendingAt: 0,
+                count: nextCount,
+                lastReloadAt: now,
+            }));
+            return { reloaded: true, count: nextCount };
+        } catch {
+            return { reloaded: false, count: 0 };
+        }
+    }
+
     function recordAlertChoice(label = '') {
         state.lastAlertChoice = String(label || '').trim();
     }
@@ -227,6 +279,12 @@ export function createMetaBehaviorTracker() {
         if (state.otherCharName && now - state.lastCharReturnAt < 300000) {
             parts.push(`玩家刚才切去找「${state.otherCharName}」待了约 ${formatDurationShort(state.otherCharAwayMs)} 才回来`);
         }
+        if (state.escAttempts > 0 && now - state.lastEscAt < 180000) {
+            parts.push(`玩家刚才试图按 Esc 挣脱当前演出（累计 ${state.escAttempts} 次）`);
+        }
+        if (state.reloadCount > 0 && now - state.lastReloadAt < 300000) {
+            parts.push(`玩家刚才刷新了页面/按了 F5（本会话累计 ${state.reloadCount} 次）`);
+        }
         if (!parts.length) return '';
         return `【元行为感知（仅在契合角色性格与剧情时自然吐槽，勿生硬播报）】\n- ${parts.join('\n- ')}`;
     }
@@ -234,6 +292,7 @@ export function createMetaBehaviorTracker() {
     return {
         attach, detach, recordBranchJump, recordSwipe, recordUserMessage,
         recordMessageEdited, recordMessageDeleted, recordDraftHesitation, recordChatSwitch,
+        recordEscAttempt, markReloadPending, detectReloadOnBoot,
         recordAlertChoice, getSnapshot, formatHint, reset,
     };
 }
@@ -374,6 +433,7 @@ export function createMetaEffectsController({ getSettings = () => ({}), tracker 
     let gazeHandler = null;
     let backlogGlitch = { mode: 'off', text: '' };
     let whisperContainer = null;
+    let escPressTimes = [];
 
     function doc() {
         return typeof document !== 'undefined' ? document : null;
@@ -633,6 +693,44 @@ export function createMetaEffectsController({ getSettings = () => ({}), tracker 
         stopGhostType({ restoreInput: true });
     }
 
+    function hasActiveEffects() {
+        return Boolean(
+            originalTitle !== null
+            || originalSendBtn
+            || originalCharNames.size > 0
+            || originalInputState
+            || ghostTimer
+            || activeChoiceCleanup
+            || activeAlertClose
+            || activeCursorStyle !== 'off'
+            || (backlogGlitch && backlogGlitch.mode && backlogGlitch.mode !== 'off')
+        );
+    }
+
+    function handleEscapeKey(e = null, now = Date.now()) {
+        if (!hasActiveEffects()) return { handled: false, reset: false, count: 0 };
+        if (e && e.ctrlKey && e.shiftKey) {
+            escPressTimes = [];
+            resetAll();
+            return { handled: true, reset: true, count: 0, forced: true };
+        }
+        escPressTimes = escPressTimes.filter(t => now - t < 2500);
+        escPressTimes.push(now);
+        const count = escPressTimes.length;
+        if (count >= 3) {
+            escPressTimes = [];
+            resetAll();
+            return { handled: true, reset: true, count };
+        }
+        tracker?.recordEscAttempt?.(now);
+        const lines = [
+            '想按 Esc 逃走吗？……再试一次看看。',
+            '真的要强行断开吗？（再按一次 Esc 解除）',
+        ];
+        showToastWhisper({ text: lines[Math.min(count - 1, lines.length - 1)] });
+        return { handled: true, reset: false, count };
+    }
+
     function resetAll() {
         resetTransient();
         if (activeAlertClose) { activeAlertClose(''); activeAlertClose = null; }
@@ -648,7 +746,7 @@ export function createMetaEffectsController({ getSettings = () => ({}), tracker 
         setCursorStyle, clearCursorStyle, showToastWhisper,
         setBacklogGlitch, getBacklogGlitch: () => ({ ...backlogGlitch }),
         applyBacklogGlitchToContainer: (el) => applyBacklogGlitchToElement(el, backlogGlitch),
-        resetTransient, resetAll,
+        hasActiveEffects, handleEscapeKey, resetTransient, resetAll,
         getState: () => ({
             cursorStyle: activeCursorStyle,
             backlogGlitch: { ...backlogGlitch },
