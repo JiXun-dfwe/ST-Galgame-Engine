@@ -71,16 +71,25 @@ body.stge-native-enhanced #stge-native-stage {
 .stge-cg-layer.is-exiting {
     transition: opacity 0.36s ease;
 }
-.stge-cg-layer[data-cg-motion="zoom_in"] .stge-cg-img { animation: stgeCgZoomIn 14s ease-out forwards; }
-.stge-cg-layer[data-cg-motion="zoom_out"] .stge-cg-img { animation: stgeCgZoomOut 14s ease-out forwards; }
-.stge-cg-layer[data-cg-motion="pan_up"] .stge-cg-img { animation: stgeCgPanUp 13s ease-in-out forwards; }
-.stge-cg-layer[data-cg-motion="pan_down"] .stge-cg-img { animation: stgeCgPanDown 13s ease-in-out forwards; }
-.stge-cg-layer[data-cg-motion="slow_pan"] .stge-cg-img { animation: stgeCgSlowPan 15s ease-in-out infinite alternate; }
-@keyframes stgeCgZoomIn { from { transform: scale(1.02); } to { transform: scale(1.16); } }
-@keyframes stgeCgZoomOut { from { transform: scale(1.18); } to { transform: scale(1.02); } }
-@keyframes stgeCgPanUp { from { transform: scale(1.14) translateY(5%); } to { transform: scale(1.14) translateY(-5%); } }
-@keyframes stgeCgPanDown { from { transform: scale(1.14) translateY(-5%); } to { transform: scale(1.14) translateY(5%); } }
-@keyframes stgeCgSlowPan { from { transform: scale(1.12) translateX(-3.5%); } to { transform: scale(1.12) translateX(3.5%); } }
+.stge-cg-layer[data-cg-motion] .stge-cg-img { will-change: transform; }
+.stge-cg-layer[data-cg-motion="zoom_in"] .stge-cg-img { animation: stgeCgZoomIn 16s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
+.stge-cg-layer[data-cg-motion="zoom_out"] .stge-cg-img { animation: stgeCgZoomOut 16s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
+.stge-cg-layer[data-cg-motion="pan_up"] .stge-cg-img { animation: stgeCgPanUp 14s cubic-bezier(0.37, 0, 0.63, 1) forwards; }
+.stge-cg-layer[data-cg-motion="pan_down"] .stge-cg-img { animation: stgeCgPanDown 14s cubic-bezier(0.37, 0, 0.63, 1) forwards; }
+.stge-cg-layer[data-cg-motion="slow_pan"] .stge-cg-img { animation: stgeCgSlowPan 16s ease-in-out infinite alternate; }
+@keyframes stgeCgZoomIn { from { transform: scale(1); } to { transform: scale(1.16); } }
+@keyframes stgeCgZoomOut { from { transform: scale(1.14); } to { transform: scale(1); } }
+@keyframes stgeCgPanUp {
+    0% { transform: scale(1) translateY(0%); }
+    10% { transform: scale(1.12) translateY(4%); }
+    100% { transform: scale(1.12) translateY(-4.5%); }
+}
+@keyframes stgeCgPanDown {
+    0% { transform: scale(1) translateY(0%); }
+    10% { transform: scale(1.12) translateY(-4%); }
+    100% { transform: scale(1.12) translateY(4.5%); }
+}
+@keyframes stgeCgSlowPan { from { transform: scale(1.08) translateX(-2.8%); } to { transform: scale(1.08) translateX(2.8%); } }
 .stge-cg-layer.is-visible {
     opacity: 1;
     pointer-events: auto;
