@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ST Galgame Engine — 使用文档与命令自查</title>
+    <meta name="description" content="SillyTavern Galgame 演出引擎使用说明书、内置指令速查表与在线脚本自查工具。" />
+    <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <button type="button" class="icon-btn mobile-only" id="btn-menu" aria-label="展开目录">☰</button>
+            <a class="brand" href="#guide/overview">
+                <span class="brand-dot"></span>
+                <span>ST Galgame Engine</span>
+                <span class="brand-ver" id="brand-ver">Docs</span>
+            </a>
+        </div>
+
+        <nav class="topnav" aria-label="主导航">
+            <a href="#guide/overview" class="topnav-link" data-nav="guide">使用手册</a>
+            <a href="#directives" class="topnav-link" data-nav="directives">指令速查</a>
+            <a href="#checker" class="topnav-link" data-nav="checker">命令自查</a>
+        </nav>
+
+        <div class="topbar-right">
+            <button type="button" class="search-trigger" id="btn-search" title="搜索文档与指令 (Ctrl+K)">
+                <span>搜索文档 / @指令…</span>
+                <kbd>Ctrl K</kbd>
+            </button>
+            <button type="button" class="icon-btn" id="btn-theme" title="切换明暗主题" aria-label="切换主题">◐</button>
+            <a class="icon-btn" href="https://github.com/JiXun-dfwe/ST-Galgame-Engine" target="_blank" rel="noopener noreferrer" title="GitHub 仓库" aria-label="GitHub">GH</a>
+        </div>
+    </header>
+
+    <div class="layout">
+        <aside class="sidebar" id="sidebar" aria-label="侧边目录">
+            <div class="sidebar-group">
+                <div class="sidebar-heading">使用手册</div>
+                <div id="sidebar-guide-links" class="sidebar-links"></div>
+            </div>
+            <div class="sidebar-group">
+                <div class="sidebar-heading">工具</div>
+                <div class="sidebar-links">
+                    <a href="#directives" class="sidebar-link" data-route="directives">指令速查表 <span class="badge-count" id="sidebar-dir-count">64</span></a>
+                    <a href="#checker" class="sidebar-link" data-route="checker">在线命令自查</a>
+                </div>
+            </div>
+            <div class="sidebar-group" id="sidebar-cat-group">
+                <div class="sidebar-heading">指令分类</div>
+                <div id="sidebar-cat-links" class="sidebar-links"></div>
+            </div>
+        </aside>
+        <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+        <main class="main" id="main-content">
+            <div class="loading-placeholder">正在加载文档与指令注册表…</div>
+        </main>
+    </div>
+
+    <dialog class="search-modal" id="search-modal">
+        <div class="search-box">
+            <div class="search-input-row">
+                <input type="search" id="global-search-input" placeholder="输入关键词、@指令名、别名或参数…" autocomplete="off" />
+                <button type="button" class="icon-btn" id="btn-search-close" aria-label="关闭">✕</button>
+            </div>
+            <div class="search-results" id="global-search-results"></div>
+        </div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./assets/app.js"></script>
+</body>
+</html>
