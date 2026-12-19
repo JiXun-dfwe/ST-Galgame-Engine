@@ -21,6 +21,39 @@ export function createSpriteSearch({
         abortController: null,
     };
 
+    const BOORU_SORT_OPTIONS = [
+        { value: 'score', label: '热门/评分' },
+        { value: 'latest', label: '最新上传' },
+    ];
+    const WALLHAVEN_SORT_OPTIONS = [
+        { value: 'favorites', label: '热门收藏' },
+        { value: 'relevance', label: '相关度' },
+        { value: 'views', label: '浏览最多' },
+        { value: 'toplist', label: '热门榜单' },
+        { value: 'date_added', label: '最新上传' },
+        { value: 'random', label: '随机' },
+    ];
+
+    function syncSearchControls(modal) {
+        const provSel = modal.querySelector('#stge-wb-sprite-pic-provider');
+        const catSel = modal.querySelector('#stge-wb-sprite-pic-cat');
+        const sortSel = modal.querySelector('#stge-wb-sprite-pic-sort');
+        const queryInput = modal.querySelector('#stge-wb-sprite-pic-query');
+        const isWallhaven = provSel?.value === 'wallhaven';
+        if (catSel) catSel.style.display = isWallhaven ? '' : 'none';
+        if (sortSel) {
+            const opts = isWallhaven ? WALLHAVEN_SORT_OPTIONS : BOORU_SORT_OPTIONS;
+            const prev = sortSel.value;
+            sortSel.innerHTML = opts.map((o) => `<option value="${o.value}">${o.label}</option>`).join('');
+            if (opts.some((o) => o.value === prev)) sortSel.value = prev;
+        }
+        if (queryInput) {
+            queryInput.placeholder = isWallhaven
+                ? '英文关键词，如 anime girl, school uniform...'
+                : '英文标签，如 school_uniform, silver_hair...';
+        }
+    }
+
     function updateSearchCount(modal, countText = '') {
         const el = modal.querySelector('#stge-wb-search-count');
         if (el) el.textContent = countText;
@@ -29,6 +62,10 @@ export function createSpriteSearch({
     async function runSearch(modal, targetPage = 1) {
         const queryInput = modal.querySelector('#stge-wb-sprite-pic-query');
         const provSel = modal.querySelector('#stge-wb-sprite-pic-provider');
+        const catSel = modal.querySelector('#stge-wb-sprite-pic-cat');
+        const orientSel = modal.querySelector('#stge-wb-sprite-pic-orientation');
+        const sortSel = modal.querySelector('#stge-wb-sprite-pic-sort');
+        const ratingSel = modal.querySelector('#stge-wb-sprite-pic-rating');
         const gridWrap = modal.querySelector('#stge-wb-search-grid');
         if (!queryInput || !gridWrap) return;
 
@@ -53,16 +90,19 @@ export function createSpriteSearch({
         gridWrap.innerHTML = '<div class="stge-empty"><i class="fa-solid fa-spinner fa-spin"></i> 正在搜索立绘素材...</div>';
 
         try {
+            const orientation = orientSel?.value || 'any';
+            const rating = ratingSel?.value || 'all';
+            const sorting = sortSel?.value || (provider === 'wallhaven' ? 'favorites' : 'score');
             const res = await searchPictures({
                 provider,
                 q: finalQuery,
                 page,
                 emptyOnly: false,
-                orientation: 'any',
-                rating: 'all',
-                categories: provider === 'wallhaven' ? '111' : undefined,
-                ratios: provider === 'wallhaven' ? 'all' : undefined,
-                sorting: provider === 'wallhaven' ? 'relevance' : undefined,
+                orientation,
+                rating,
+                categories: provider === 'wallhaven' ? (catSel?.value || '111') : undefined,
+                ratios: provider === 'wallhaven' ? (orientation === 'landscape' ? '16x9,16x10' : 'all') : undefined,
+                sorting,
                 signal: state.abortController.signal,
             });
             state.page = res.page;
@@ -210,6 +250,9 @@ export function createSpriteSearch({
     function bindSpriteSearchEvents(modal) {
         const goBtn = modal.querySelector('#stge-wb-sprite-pic-go');
         const queryInput = modal.querySelector('#stge-wb-sprite-pic-query');
+        const provSel = modal.querySelector('#stge-wb-sprite-pic-provider');
+        syncSearchControls(modal);
+        provSel?.addEventListener('change', () => syncSearchControls(modal));
         goBtn?.addEventListener('click', () => runSearch(modal, 1));
         queryInput?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {

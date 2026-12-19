@@ -199,7 +199,25 @@
                                 <option value="yandere">Yande.re</option>
                                 <option value="wallhaven">Wallhaven</option>
                             </select>
-                            <input type="text" class="text_pole stge-sprite-pic-query" id="stge-wb-sprite-pic-query" placeholder="英文标签，如 1girl silver_hair..." />
+                            <input type="text" class="text_pole stge-sprite-pic-query" id="stge-wb-sprite-pic-query" placeholder="英文标签，如 school_uniform, silver_hair..." />
+                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-cat" title="图库分类" style="display:none;">
+                                <option value="111" selected>全部分类</option>
+                                <option value="010">仅动漫</option>
+                                <option value="110">动漫+常规</option>
+                            </select>
+                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-orientation" title="画幅比例">
+                                <option value="any" selected>不限比例</option>
+                                <option value="portrait">仅竖图</option>
+                                <option value="landscape">仅横图</option>
+                            </select>
+                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-sort" title="排序方式">
+                                <option value="score" selected>热门/评分</option>
+                                <option value="latest">最新上传</option>
+                            </select>
+                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-rating" title="分级过滤">
+                                <option value="all" selected>全部分级</option>
+                                <option value="safe">仅全年龄</option>
+                            </select>
                             <button type="button" class="menu_button" id="stge-wb-sprite-pic-go"><i class="fa-solid fa-magnifying-glass"></i> 搜索</button>
                         </div>
                     </div>

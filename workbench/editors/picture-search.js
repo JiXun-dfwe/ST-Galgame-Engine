@@ -51,10 +51,10 @@ export async function searchPictures({
     });
     if (orientation) params.set('orientation', String(orientation));
     if (rating) params.set('rating', String(rating));
+    if (sorting) params.set('sorting', String(sorting));
     if (prov === 'wallhaven') {
         if (categories) params.set('categories', String(categories));
         if (ratios) params.set('ratios', String(ratios));
-        if (sorting) params.set('sorting', String(sorting));
     }
     const resp = await fetch(`/api/plugins/picture-proxy/${prov}/search?${params.toString()}`, signal ? { signal } : undefined);
     const data = await resp.json().catch(() => null);
