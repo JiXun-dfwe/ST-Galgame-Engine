@@ -598,15 +598,6 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
         return { type: CUE_TYPE.BG_BLUR, strength, blocking: false };
     }
 
-    if (cmd === 'speedlines' && rawInner) {
-        const raw = stripOuterQuotes(String(named.style || named.mode || args[0] || 'focus')).trim().toLowerCase();
-        let style = 'focus';
-        if (/^(off|none|reset|关闭)$/.test(raw)) style = 'off';
-        else if (/^(rush|fast|冲刺|疾走)$/.test(raw)) style = 'rush';
-        else if (/^(dark|black|黑|压迫)$/.test(raw)) style = 'dark';
-        else style = 'focus';
-        return { type: CUE_TYPE.SPEEDLINES, style, blocking: false };
-    }
 
     if (cmd === 'parallax' && rawInner) {
         const raw = stripOuterQuotes(String(named.strength || named.mode || args[0] || 'off')).trim().toLowerCase();

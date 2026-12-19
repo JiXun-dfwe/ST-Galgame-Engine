@@ -1018,9 +1018,6 @@ export class DialoguePlayer {
             case CUE_TYPE.BG_BLUR:
                 this.stageRenderer?.setBgBlur?.(cue.strength || 0);
                 break;
-            case CUE_TYPE.SPEEDLINES:
-                this.stageRenderer?.setSpeedlines?.(cue.style || 'off');
-                break;
             case CUE_TYPE.PARALLAX:
                 this.stageRenderer?.setParallax?.(cue.strength || 0);
                 break;

@@ -323,7 +323,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
     }),
     reg('weather', 'fx', '开启前景环境粒子氛围（hearts 为飘浮红心）。', {
         params: [
-            p('粒子类型', '氛围粒子种类，off 关闭', { values: 'off/rain/snow/fog/embers/dust/sakura/hearts/speedlines', required: true }),
+            p('粒子类型', '氛围粒子种类，off 关闭', { values: 'off/rain/snow/fog/embers/dust/sakura/hearts', required: true }),
             p('intensity', '粒子密度强度', { enumRef: 'intensity', kw: true }),
         ],
         inline: true, lines: true, promptMode: 'toggle',
@@ -734,14 +734,6 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         promptMode: 'toggle',
         aliases: ['背景虚化', '景深'],
         example: '@bg_blur(medium, lines=3)',
-    }),
-    reg('speedlines', 'camera', '漫画集中线/速度线叠层，用于震惊、奔跑、指认等高张力瞬间；支持 lines=N 自动复原。', {
-        params: [
-            p('样式', 'focus / rush / dark / off', { required: true }),
-        ],
-        promptMode: 'toggle',
-        aliases: ['集中线', '速度线'],
-        example: '@speedlines(focus, lines=1)',
     }),
     reg('parallax', 'camera', '开启或关闭鼠标微视差景深（背景与立绘随鼠标轻微错位移动），不影响 @camera 运镜。', {
         params: [

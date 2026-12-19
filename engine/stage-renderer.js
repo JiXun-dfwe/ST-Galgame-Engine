@@ -101,7 +101,6 @@ export class StageRenderer {
             </div>
             <div class="stge-vignette-layer" aria-hidden="true"></div>
             <div class="stge-overlay-layer" aria-hidden="true"></div>
-            <div class="stge-speedlines-layer" aria-hidden="true"></div>
             <div class="stge-eyelid-layer" aria-hidden="true">
                 <div class="stge-eyelid-top"></div>
                 <div class="stge-eyelid-bottom"></div>
@@ -182,10 +181,8 @@ export class StageRenderer {
         this.cinemaBarsEl = hud.querySelector('.stge-cinema-bars');
         this.vignetteLayerEl = hud.querySelector('.stge-vignette-layer');
         this.overlayLayerEl = hud.querySelector('.stge-overlay-layer');
-        this.speedlinesLayerEl = hud.querySelector('.stge-speedlines-layer');
         this._activeSpotlight = null;
         this._activeBgBlur = 0;
-        this._activeSpeedlines = 'off';
         this._parallaxStrength = 0;
         this._parallaxRaf = 0;
         this._parallaxHandler = null;
@@ -705,7 +702,7 @@ export class StageRenderer {
         };
         const { w: initW, h: initH } = syncSize();
         const mul = intensity === 'light' ? 0.55 : (intensity === 'heavy' ? 1.65 : 1.0);
-        const baseCount = { rain: 110, snow: 65, fog: 14, embers: 45, dust: 42, sakura: 30, hearts: 26, speedlines: 28 }[type] || 40;
+        const baseCount = { rain: 110, snow: 65, fog: 14, embers: 45, dust: 42, sakura: 30, hearts: 26 }[type] || 40;
         const count = Math.max(8, Math.round(baseCount * mul));
 
         const makeParticle = (scatterY = true) => {
@@ -759,24 +756,6 @@ export class StageRenderer {
             const h = curH;
             ctx.clearRect(0, 0, w, h);
 
-            if (type === 'speedlines') {
-                const cx = w / 2, cy = h / 2, maxR = Math.hypot(cx, cy);
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-                for (const p of this._weatherParticles) {
-                    p.angle += 0.015;
-                    const r0 = maxR * (p.dist + Math.random() * 0.08);
-                    const r1 = maxR * 1.05;
-                    ctx.globalAlpha = p.a;
-                    ctx.lineWidth = p.w;
-                    ctx.beginPath();
-                    ctx.moveTo(cx + Math.cos(p.angle) * r0, cy + Math.sin(p.angle) * r0);
-                    ctx.lineTo(cx + Math.cos(p.angle) * r1, cy + Math.sin(p.angle) * r1);
-                    ctx.stroke();
-                }
-                ctx.globalAlpha = 1;
-                this._weatherRaf = requestAnimationFrame(render);
-                return;
-            }
 
             for (let i = 0; i < this._weatherParticles.length; i++) {
                 const p = this._weatherParticles[i];
@@ -984,20 +963,6 @@ export class StageRenderer {
         document.body.classList.add('stge-bg-blur-active');
     }
 
-    setSpeedlines(style = 'off') {
-        if (!this.speedlinesLayerEl) return;
-        const clean = String(style || 'off').trim().toLowerCase();
-        if (['focus', 'rush', 'dark'].includes(clean)) {
-            this._activeSpeedlines = clean;
-            this.speedlinesLayerEl.dataset.style = clean;
-            this.speedlinesLayerEl.classList.add('is-active');
-            this.speedlinesLayerEl.setAttribute('aria-hidden', 'false');
-        } else {
-            this._activeSpeedlines = 'off';
-            delete this.speedlinesLayerEl.dataset.style;
-            this.speedlinesLayerEl.classList.remove('is-active');
-            this.speedlinesLayerEl.setAttribute('aria-hidden', 'true');
-        }
     }
 
     setParallax(strength = 0) {
@@ -1212,7 +1177,6 @@ export class StageRenderer {
         this.setOverlay('off');
             this.setSpotlight('off');
             this.setBgBlur(0);
-            this.setSpeedlines('off');
             this.setParallax(0);
             this.setEyelid('open');
             this.hideTitle();
@@ -1627,7 +1591,6 @@ export class StageRenderer {
             this.setOverlay('off');
             this.setSpotlight('off');
             this.setBgBlur(0);
-            this.setSpeedlines('off');
             this.setParallax(0);
             this.setEyelid('open');
             return;
@@ -1664,7 +1627,6 @@ export class StageRenderer {
         this.setOverlay(snapshot.overlay || 'off');
         this.setSpotlight(snapshot.spotlight?.speaker || 'off', snapshot.spotlight?.mode || 'normal');
         this.setBgBlur(snapshot.bgBlur || 0);
-        this.setSpeedlines(snapshot.speedlines || 'off');
         this.setParallax(snapshot.parallax || 0);
         this.setEyelid(snapshot.eyelid === 'closed' ? 'close' : 'open');
         if (snapshot.portrait?.speaker) {

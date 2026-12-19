@@ -105,7 +105,6 @@ export function createDirectiveConsole({
             filter: sr?.activeFilter || 'off',
             spotlight: sr?._activeSpotlight ? { ...sr._activeSpotlight } : null,
             bgBlur: Number(sr?._activeBgBlur) || 0,
-            speedlines: (sr?._activeSpeedlines && sr._activeSpeedlines !== 'off') ? sr._activeSpeedlines : null,
             parallax: Number(sr?._parallaxStrength) || 0,
             weather: sr?.activeWeather ? { ...sr.activeWeather } : null,
             camera: sr?.cameraState ? { ...sr.cameraState } : null,

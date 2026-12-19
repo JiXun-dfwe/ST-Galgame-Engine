@@ -11,7 +11,7 @@ export const AT_DIRECTIVE_NAMES = Object.freeze([
     'lock',
     'timer',
     'if', 'else', 'endif', 'show_if', 'hide_if', 'roll',
-    'spotlight', 'bg_blur', 'speedlines', 'parallax',
+    'spotlight', 'bg_blur', 'parallax',
 ]);
 
 export const CUE_TYPE = Object.freeze({
@@ -76,7 +76,6 @@ export const CUE_TYPE = Object.freeze({
     ROLL: 'roll',
     SPOTLIGHT: 'spotlight',
     BG_BLUR: 'bg_blur',
-    SPEEDLINES: 'speedlines',
     PARALLAX: 'parallax',
     DIALOGUE: 'dialogue',
     THOUGHT: 'thought',
@@ -266,7 +265,7 @@ export function parseCameraDirective(args = []) {
 }
 
 export const STAGE_FILTERS = Object.freeze(['off', 'sepia', 'noir', 'night', 'dream', 'blur', 'vignette']);
-export const STAGE_WEATHERS = Object.freeze(['off', 'rain', 'snow', 'fog', 'embers', 'dust', 'sakura', 'hearts', 'speedlines']);
+export const STAGE_WEATHERS = Object.freeze(['off', 'rain', 'snow', 'fog', 'embers', 'dust', 'sakura', 'hearts']);
 export const STAGE_VIGNETTES = Object.freeze(['off', 'dark', 'red', 'pink']);
 export const STAGE_OVERLAYS = Object.freeze(['off', 'scanlines', 'film', 'speedlines', 'glitch', 'blood', 'dream']);
 
@@ -437,7 +436,6 @@ export function normalizeWeatherPreset(raw) {
     if (/^(dust|motes|light_dust|浮尘|光尘|微尘)$/.test(val)) return 'dust';
     if (/^(sakura|petals|blossom|樱花|落英|花瓣)$/.test(val)) return 'sakura';
     if (/^(hearts?|love|rose_hearts?|爱心|红心|心形|飘心)$/.test(val)) return 'hearts';
-    if (/^(speedlines|speed|action|冲击线|速度线|集中线)$/.test(val)) return 'speedlines';
     return null;
 }
 
@@ -555,7 +553,6 @@ export const DIRECTIVE_TOGGLE_DEFS = Object.freeze([
     { key: 'roll', label: '@roll 确定性掷骰写变量', group: '舞台与节奏', defaultEnabled: false },
     { key: 'spotlight', label: '@spotlight 聚光灯聚焦压暗', group: '镜头与视觉', defaultEnabled: false },
     { key: 'bg_blur', label: '@bg_blur 背景独立景深虚化', group: '镜头与视觉', defaultEnabled: false },
-    { key: 'speedlines', label: '@speedlines 集中线/速度线', group: '镜头与视觉', defaultEnabled: false },
     { key: 'parallax', label: '@parallax 鼠标微视差景深', group: '镜头与视觉', defaultEnabled: false },
 ]);
 
@@ -938,7 +935,6 @@ export const AUTO_RESET_DIRECTIVES = new Set([
     'overlay',
     'spotlight',
     'bg_blur',
-    'speedlines',
     'parallax',
     'camera',
     'portrait',
@@ -1000,14 +996,6 @@ export function getAutoResetMeta(cue) {
                 slotKey: 'bg_blur',
                 isReset: off,
                 resetCue: off ? null : { type: CUE_TYPE.BG_BLUR, strength: 0, blocking: false },
-            };
-        }
-        case CUE_TYPE.SPEEDLINES: {
-            const off = !cue.style || cue.style === 'off';
-            return {
-                slotKey: 'speedlines',
-                isReset: off,
-                resetCue: off ? null : { type: CUE_TYPE.SPEEDLINES, style: 'off', blocking: false },
             };
         }
         case CUE_TYPE.PARALLAX: {
