@@ -771,7 +771,7 @@ export class PromptInjector {
             varStateDepth,
             varStateIsStandalone: varStateStandalone,
             ...(() => {
-                const cn = buildChoiceNudgeBlock({ settings, ctx, scopedPrompts, enabledDirectives: scopedDirCfg.enabledDirectives });
+                const cn = buildChoiceNudgeBlock({ settings, ctx, scopedPrompts, enabledDirectives: activeDirs });
                 const cnPos = normalizeInjectPosition(settings.choiceNudgePosition || 'in_chat');
                 const cnRole = normalizeInjectRole(settings.choiceNudgeRole || 'system');
                 const cnDepth = Math.max(0, Math.floor(Number(settings.choiceNudgeDepth ?? 0) || 0));
