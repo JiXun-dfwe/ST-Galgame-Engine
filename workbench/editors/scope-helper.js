@@ -63,16 +63,15 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
                 takeoverBranchPrompt: settings.takeoverBranchPrompt || '',
             };
         }
-        const pt = entry?.promptTemplates || {};
-        const legacy = entry?.takeoverPrompts || {};
+        const pt = readScopedPromptTemplateEntry(entry);
         return {
             directorPromptTemplate: pt.directorPromptTemplate || '',
             thoughtRuleTemplate: pt.thoughtRuleTemplate || '',
             cgRulePrompt: pt.cgRulePrompt || '',
             audioRuleTemplate: pt.audioRuleTemplate || '',
             stageStateTemplate: pt.stageStateTemplate || '',
-            takeoverContinuePrompt: pt.takeoverContinuePrompt ?? legacy.continuePrompt ?? '',
-            takeoverBranchPrompt: pt.takeoverBranchPrompt ?? legacy.branchPrompt ?? '',
+            takeoverContinuePrompt: pt.takeoverContinuePrompt || '',
+            takeoverBranchPrompt: pt.takeoverBranchPrompt || '',
         };
     }
 

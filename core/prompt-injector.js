@@ -271,16 +271,6 @@ export function buildDirectorPrompt({
     const hasAnyAudio = Boolean(audioProxyEnabled) || hasMappedAudio;
     const activeDirs = { ...DEFAULT_ENABLED_DIRECTIVES, ...(enabledDirectives || {}) };
 
-    const thoughtRule = thoughtMode
-        ? ((thoughtRuleTemplate && thoughtRuleTemplate.trim()) ? thoughtRuleTemplate.trim() : DEFAULT_THOUGHT_RULE_TEMPLATE)
-        : '';
-    const cgRule = cgEnabled
-        ? ((cgRuleTemplate && cgRuleTemplate.trim()) ? cgRuleTemplate.trim() : DEFAULT_CG_RULE_TEMPLATE)
-        : '';
-    const audioRule = hasAnyAudio
-        ? ((audioRuleTemplate && audioRuleTemplate.trim()) ? audioRuleTemplate.trim() : DEFAULT_AUDIO_RULE_TEMPLATE)
-        : '';
-
     let audioTagsBlock = '';
     if (hasMappedAudio && !omitResourceTags) {
         const audioTagLines = ['音频参考标签：'];
@@ -303,36 +293,15 @@ export function buildDirectorPrompt({
     const template = (customTemplate && customTemplate.trim())
         ? customTemplate
         : DEFAULT_DIRECTOR_PROMPT_TEMPLATE;
-    const usesCompiledBlock = /\{\{directives_block\}\}/.test(template);
-
-    const hasLegacyThoughtMacro = /\{\{thought_rule\}\}/.test(template);
-    const hasLegacyCgMacro = /\{\{cg_rule\}\}/.test(template);
-    const hasLegacyAudioMacro = /\{\{audio_rule\}\}/.test(template);
-
-    // 核心 + 已启用的可选指令统一由注册表编译，并自动提取共享参数字典
-    // 若用户老模板仍手动写了 {{thought_rule}} / {{cg_rule}} / {{audio_rule}}，自动避让避免重复注入
     const compiled = compileDirectivesPrompt({
         enabledDirectives: activeDirs,
         directivePromptOverrides,
         customDirectives,
-        includeCore: usesCompiledBlock,
-        includeAudio: hasAnyAudio && !hasLegacyAudioMacro,
-        includeCg: Boolean(cgEnabled) && !hasLegacyCgMacro,
-        includeThought: Boolean(thoughtMode) && !hasLegacyThoughtMacro,
+        includeCore: true,
+        includeAudio: hasAnyAudio,
+        includeCg: Boolean(cgEnabled),
+        includeThought: Boolean(thoughtMode),
     });
-
-    // 若用户自定义模板仍使用旧宏 {{stage_fx_block}}，仅编译可选与自定义指令保持兼容
-    const legacyFxBlock = usesCompiledBlock
-        ? compiled.directivesText
-        : compileDirectivesPrompt({
-            enabledDirectives: activeDirs,
-            directivePromptOverrides,
-            customDirectives,
-            includeCore: false,
-            includeAudio: hasAnyAudio,
-            includeCg: false,
-            includeThought: false,
-        }).sections.flatMap(sec => sec.lines).join('\n');
 
     const embeddedVars = embedVarStateInStage ? String(varStateBlock || '').trim() : '';
     const stageVars = buildStageStateVariables(latestSnapshot, knownCharacters, resolveActorName, embeddedVars);
@@ -371,13 +340,9 @@ export function buildDirectorPrompt({
         '{{amb_tags}}': ambTags.join(', '),
         '{{sfx_tags}}': sfxTags.join(', '),
         '{{transitions}}': TRANSITION_PRESETS.join(', '),
-        '{{thought_rule}}': thoughtRule,
-        '{{cg_rule}}': cgRule,
-        '{{audio_rule}}': audioRule,
         '{{audio_tags_block}}': audioTagsBlock,
         '{{shared_params}}': compiled.sharedParamsLine,
         '{{directives_block}}': compiled.directivesText,
-        '{{stage_fx_block}}': legacyFxBlock,
         '{{slide_param}}': activeDirs.slide ? ', anim=fade/slide_left/slide_right' : '',
         '{{silhouette_param}}': activeDirs.silhouette ? ', silhouette=true' : '',
         '{{slide_hide_param}}': activeDirs.slide ? ', anim=fade/slide_left/slide_right?' : '',
@@ -393,23 +358,18 @@ export function buildDirectorPrompt({
 
     let out = template;
     const hasAudioTagsMacro = /\{\{audio_tags_block\}\}/.test(out);
-    const hasAudioRuleMacro = /\{\{audio_rule\}\}/.test(out);
     if (!hasAudioTagsMacro && !hasAnyAudio) {
         out = out.split('\n')
             .filter(line => !/^\s*-\s*音频\s*[:：]|^\s*音频参考标签\s*[:：]|\{\{(?:bgm_tags|amb_tags|sfx_tags)\}\}/i.test(line))
             .join('\n');
-    } else if (!hasAnyAudio && !hasAudioRuleMacro) {
+    } else if (!hasAnyAudio) {
         out = out.split('\n').filter(line => !/^\s*-\s*音频\s*[:：]/i.test(line)).join('\n');
     }
 
     const macroValues = {
-        '{{thought_rule}}': thoughtRule,
-        '{{cg_rule}}': cgRule,
-        '{{audio_rule}}': audioRule,
         '{{audio_tags_block}}': audioTagsBlock,
         '{{shared_params}}': compiled.sharedParamsLine,
         '{{directives_block}}': compiled.directivesText,
-        '{{stage_fx_block}}': legacyFxBlock,
         '{{costumes_block}}': costumesBlock,
         '{{stage_state}}': stageStateBlock,
     };

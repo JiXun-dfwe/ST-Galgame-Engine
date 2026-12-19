@@ -1012,6 +1012,15 @@ export const DEFAULT_TAKEOVER_BRANCH_PROMPT = [
     '如需下一次抉择，请放在本段中段并附带 @branch 与后续缓冲台词，禁止末尾裸出 @choice。',
 ].join('\n');
 
+export function readScopedPromptTemplateEntry(entry) {
+    const pt = entry?.promptTemplates || {};
+    const legacy = entry?.takeoverPrompts || {};
+    return {
+        ...pt,
+        takeoverContinuePrompt: pt.takeoverContinuePrompt ?? legacy.continuePrompt ?? '',
+        takeoverBranchPrompt: pt.takeoverBranchPrompt ?? legacy.branchPrompt ?? '',
+    };
+}
 export function getScopedPromptTemplates(settings, ctx = null) {
     const preferred = String(settings?.workbenchPromptScope || '').trim();
     const chatScope = getChatScopeInfo(ctx);
@@ -1024,8 +1033,8 @@ export function getScopedPromptTemplates(settings, ctx = null) {
         activeKey = preferred;
         activeLabel = settings?.scopedConfigs?.[preferred]?.label || (preferred === chatScope.key ? chatScope.label : preferred.replace(/^(char|group):/, ''));
     }
-    const pt = activeKey !== 'global' ? settings?.scopedConfigs?.[activeKey]?.promptTemplates : null;
-    const legacyTo = activeKey !== 'global' ? settings?.scopedConfigs?.[activeKey]?.takeoverPrompts : null;
+    const rawEntry = activeKey !== 'global' ? settings?.scopedConfigs?.[activeKey] : null;
+    const pt = rawEntry ? readScopedPromptTemplateEntry(rawEntry) : null;
     const pick = (scopedVal, globalVal) => {
         if (typeof scopedVal === 'string' && scopedVal.trim()) return scopedVal;
         return typeof globalVal === 'string' ? globalVal : '';
@@ -1037,8 +1046,8 @@ export function getScopedPromptTemplates(settings, ctx = null) {
         audioRuleTemplate: pick(pt?.audioRuleTemplate, settings?.audioRuleTemplate),
         stageStateTemplate: pick(pt?.stageStateTemplate, settings?.stageStateTemplate),
         varStateTemplate: pick(pt?.varStateTemplate, settings?.varStateTemplate),
-        takeoverContinuePrompt: pick(pt?.takeoverContinuePrompt ?? legacyTo?.continuePrompt, settings?.takeoverContinuePrompt),
-        takeoverBranchPrompt: pick(pt?.takeoverBranchPrompt ?? legacyTo?.branchPrompt, settings?.takeoverBranchPrompt),
+        takeoverContinuePrompt: pick(pt?.takeoverContinuePrompt, settings?.takeoverContinuePrompt),
+        takeoverBranchPrompt: pick(pt?.takeoverBranchPrompt, settings?.takeoverBranchPrompt),
         choiceNudgeSoftTemplate: pick(pt?.choiceNudgeSoftTemplate, settings?.choiceNudgeSoftTemplate),
         choiceNudgeHardTemplate: pick(pt?.choiceNudgeHardTemplate, settings?.choiceNudgeHardTemplate),
         scopeKey: activeKey,
@@ -1057,12 +1066,8 @@ export function getScopedMetaWhisperPools(settings, ctx = null) {
 
 export function getScopedTakeoverPrompts(settings, ctx = null) {
     const tpls = getScopedPromptTemplates(settings, ctx);
-    const pt = tpls.scopeKey !== 'global' ? settings?.scopedConfigs?.[tpls.scopeKey]?.promptTemplates : null;
-    const legacyTo = tpls.scopeKey !== 'global' ? settings?.scopedConfigs?.[tpls.scopeKey]?.takeoverPrompts : null;
-    const hasScoped = Boolean(
-        (pt && (pt.takeoverContinuePrompt?.trim() || pt.takeoverBranchPrompt?.trim()))
-        || (legacyTo && (legacyTo.continuePrompt?.trim() || legacyTo.branchPrompt?.trim()))
-    );
+    const pt = tpls.scopeKey !== 'global' ? readScopedPromptTemplateEntry(settings?.scopedConfigs?.[tpls.scopeKey]) : null;
+    const hasScoped = Boolean(pt && (pt.takeoverContinuePrompt?.trim() || pt.takeoverBranchPrompt?.trim()));
     return {
         continuePrompt: tpls.takeoverContinuePrompt?.trim() ? tpls.takeoverContinuePrompt : DEFAULT_TAKEOVER_CONTINUE_PROMPT,
         branchPrompt: tpls.takeoverBranchPrompt?.trim() ? tpls.takeoverBranchPrompt : DEFAULT_TAKEOVER_BRANCH_PROMPT,

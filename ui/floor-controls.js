@@ -290,8 +290,6 @@ function injectMessageButtons(mesEl, messageIndex) {
         }
     }
 
-    // Remove legacy bottom-left corner controls if any exist
-    mesEl.querySelector('.mes_block > .stge-corner-controls')?.remove();
     if (getSettings()?.enabled) {
         window.STGalgameEngine?.syncFloorParseErrors?.(messageIndex);
     }
@@ -887,8 +885,6 @@ function ensureCornerDock(mesBlock) {
     if (!dock) {
         dock = document.createElement('div');
         dock.className = 'stge-corner-dock';
-        const legacyProg = mesBlock.querySelector(':scope > .stge-corner-progress');
-        if (legacyProg) dock.appendChild(legacyProg);
         mesBlock.appendChild(dock);
     }
     return dock;

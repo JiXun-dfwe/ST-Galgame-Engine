@@ -1,4 +1,4 @@
-import { DEFAULT_SPRITE_BASE_PROMPT, DEFAULT_ENABLED_DIRECTIVES, DEFAULT_TAKEOVER_CONTINUE_PROMPT, DEFAULT_TAKEOVER_BRANCH_PROMPT, DEFAULT_CHOICE_NUDGE_SOFT_TEMPLATE, DEFAULT_CHOICE_NUDGE_HARD_TEMPLATE, getChatScopeInfo, getScopedDirectiveConfig, getScopedPromptTemplates } from '../core/constants.js';
+import { DEFAULT_SPRITE_BASE_PROMPT, DEFAULT_ENABLED_DIRECTIVES, DEFAULT_TAKEOVER_CONTINUE_PROMPT, DEFAULT_TAKEOVER_BRANCH_PROMPT, DEFAULT_CHOICE_NUDGE_SOFT_TEMPLATE, DEFAULT_CHOICE_NUDGE_HARD_TEMPLATE, getChatScopeInfo, getScopedDirectiveConfig, getScopedPromptTemplates, readScopedPromptTemplateEntry } from '../core/constants.js';
 import { Popup } from '../../../../popup.js';
 import { DEFAULT_DIRECTOR_PROMPT_TEMPLATE, DEFAULT_THOUGHT_RULE_TEMPLATE, DEFAULT_CG_RULE_TEMPLATE, DEFAULT_AUDIO_RULE_TEMPLATE, DEFAULT_STAGE_STATE_TEMPLATE, DEFAULT_VAR_STATE_TEMPLATE, buildChoiceNudgeBlock } from '../core/prompt-injector.js';
 import { readBlobAsDataUrl } from '../core/utils.js';
@@ -752,15 +752,14 @@ function wireWorkbenchEvents(modal) {
         const key = runtime.resourceEditors?.scopeHelper?.populateScopeSelect
             ? runtime.resourceEditors.scopeHelper.populateScopeSelect(sel, preferredKey || sel?.value || 'global')
             : 'global';
-        const pt = key !== 'global' ? s.scopedConfigs?.[key]?.promptTemplates : null;
-        const legacyTo = key !== 'global' ? s.scopedConfigs?.[key]?.takeoverPrompts : null;
+        const pt = key !== 'global' ? readScopedPromptTemplateEntry(s.scopedConfigs?.[key]) : null;
         const pick = (sv, gv, dv) => (key !== 'global' && typeof sv === 'string' && sv.trim()) ? sv : ((typeof gv === 'string' && gv.trim()) ? gv : dv);
         const setEl = (q, v) => { const el = modal.querySelector(q); if (el) el.value = v; };
         setEl('#stge-wb-prompt-template', pick(pt?.directorPromptTemplate, s.directorPromptTemplate, DEFAULT_DIRECTOR_PROMPT_TEMPLATE));
         setEl('#stge-wb-stage-state-template', pick(pt?.stageStateTemplate, s.stageStateTemplate, DEFAULT_STAGE_STATE_TEMPLATE));
         setEl('#stge-wb-var-state-template', pick(pt?.varStateTemplate, s.varStateTemplate, DEFAULT_VAR_STATE_TEMPLATE));
-        setEl('#stge-wb-takeover-continue-tpl', pick(pt?.takeoverContinuePrompt ?? legacyTo?.continuePrompt, s.takeoverContinuePrompt, DEFAULT_TAKEOVER_CONTINUE_PROMPT));
-        setEl('#stge-wb-takeover-branch-tpl', pick(pt?.takeoverBranchPrompt ?? legacyTo?.branchPrompt, s.takeoverBranchPrompt, DEFAULT_TAKEOVER_BRANCH_PROMPT));
+        setEl('#stge-wb-takeover-continue-tpl', pick(pt?.takeoverContinuePrompt, s.takeoverContinuePrompt, DEFAULT_TAKEOVER_CONTINUE_PROMPT));
+        setEl('#stge-wb-takeover-branch-tpl', pick(pt?.takeoverBranchPrompt, s.takeoverBranchPrompt, DEFAULT_TAKEOVER_BRANCH_PROMPT));
         setEl('#stge-wb-choice-nudge-soft-tpl', pick(pt?.choiceNudgeSoftTemplate, s.choiceNudgeSoftTemplate, DEFAULT_CHOICE_NUDGE_SOFT_TEMPLATE));
         setEl('#stge-wb-choice-nudge-hard-tpl', pick(pt?.choiceNudgeHardTemplate, s.choiceNudgeHardTemplate, DEFAULT_CHOICE_NUDGE_HARD_TEMPLATE));
         updatePromptScopeUi();
