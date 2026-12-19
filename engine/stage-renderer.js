@@ -327,7 +327,6 @@ export class StageRenderer {
         document.body.classList.remove('stge-camera-rack');
 
         if (isDefault) {
-            this._cameraAutoBlur = 0;
             document.body.classList.remove('stge-camera-active');
             root.style.removeProperty('--stge-cam-scale');
             root.style.removeProperty('--stge-cam-x');
@@ -347,10 +346,6 @@ export class StageRenderer {
             const bgPanX = Math.max(-bgMaxPanX, Math.min(bgMaxPanX, clampedPanX * 0.62));
             const bgPanY = Math.max(-bgMaxPanY, Math.min(bgMaxPanY, clampedPanY * 0.62));
 
-            this._cameraAutoBlur = isDolly
-                ? Number(Math.min(5, Math.max(0, (bgScale - 1.05) * 7)).toFixed(2))
-                : (clampedZoom > 1.12 ? Number(Math.min(4.5, (clampedZoom - 1.12) * 7.5).toFixed(2)) : 0);
-
             document.body.classList.add('stge-camera-active');
             root.style.setProperty('--stge-cam-scale', String(fgScale));
             root.style.setProperty('--stge-cam-x', `${clampedPanX.toFixed(2)}%`);
@@ -369,7 +364,6 @@ export class StageRenderer {
                 }, 280);
             }
         }
-        this._syncBgBlur();
     }
 
     resetCamera() {
@@ -991,8 +985,9 @@ export class StageRenderer {
         document.body.classList.add('stge-spotlight-active');
     }
 
-    _syncBgBlur() {
-        const px = Math.max(this._activeBgBlur || 0, this._cameraAutoBlur || 0);
+    setBgBlur(strength = 0) {
+        const px = Math.max(0, Math.min(24, Number(strength) || 0));
+        this._activeBgBlur = px;
         if (px <= 0) {
             document.body.classList.remove('stge-bg-blur-active');
             document.body.style.removeProperty('--stge-bg-blur');
@@ -1000,11 +995,6 @@ export class StageRenderer {
         }
         document.body.style.setProperty('--stge-bg-blur', `${px}px`);
         document.body.classList.add('stge-bg-blur-active');
-    }
-
-    setBgBlur(strength = 0) {
-        this._activeBgBlur = Math.max(0, Math.min(24, Number(strength) || 0));
-        this._syncBgBlur();
     }
 
     setParallax(strength = 0) {

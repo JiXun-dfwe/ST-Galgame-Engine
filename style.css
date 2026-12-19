@@ -1424,6 +1424,7 @@ body.stge-enabled.stge-camera-active .stge-bg-buffer {
     scale: var(--stge-cam-bg-scale, var(--stge-cam-scale, 1));
     translate: var(--stge-cam-bg-x, var(--stge-cam-x, 0%)) var(--stge-cam-bg-y, var(--stge-cam-y, 0%));
     rotate: var(--stge-cam-rot, 0deg);
+    will-change: scale, translate, rotate;
 }
 body.stge-enabled.stge-camera-active #prome-stage,
 body.stge-enabled.stge-camera-active #expression-holder,
@@ -1431,6 +1432,7 @@ body.stge-enabled.stge-camera-active .expression-holder {
     scale: var(--stge-cam-scale, 1);
     translate: var(--stge-cam-x, 0%) var(--stge-cam-y, 0%);
     rotate: var(--stge-cam-rot, 0deg);
+    will-change: scale, translate, rotate;
 }
 @keyframes stgeCameraFocusRack {
     0% { filter: blur(0px); }
@@ -5573,12 +5575,10 @@ body.stge-meta-cursor-hide * {
 body.stge-enabled.stge-bg-blur-active #bg1,
 body.stge-enabled.stge-bg-blur-active .stge-bg-buffer {
     filter: blur(var(--stge-bg-blur, 8px));
-    transition: filter 280ms ease;
 }
 
 body.stge-enabled.stge-spotlight-active #bg1 {
     filter: brightness(0.45) contrast(1.06);
-    transition: filter 260ms ease;
 }
 body.stge-enabled.stge-spotlight-active.stge-bg-blur-active #bg1 {
     filter: blur(var(--stge-bg-blur, 8px)) brightness(0.45) contrast(1.06);
