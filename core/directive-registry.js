@@ -579,166 +579,176 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['结局', 'badend', 'happyend', 'trueend', '落幕'],
         example: '@ending(bad, 天台的最后一秒, 提示：也许该先检查栏杆)',
     }),
-    reg('ghost_type', 'meta', '劫持酒馆底部输入框并逐字幽灵打字，可临时锁定输入并修改发送按钮提示。', {
+    reg('ghost_type', 'meta', '劫持输入框逐字幽灵打字，填 off 清空。', {
         params: [
-            p('文本', '自动填入输入框的文字，传 off 清空', { required: true }),
-            p('lock', '是否短暂锁定输入框(true/false)', { required: false, namedOnly: true }),
-            p('send_label', '可选替换发送按钮悬停文案', { required: false, namedOnly: true }),
+            p('文本', '自动填入输入框的文字，填 off 清空', { required: true }),
+            p('lock', '短暂锁定输入框', { values: 'true/false', kw: true }),
+            p('send_label', '替换发送按钮悬停文案', { values: '文案', kw: true }),
         ],
         promptMode: 'toggle',
         aliases: ['幽灵打字', '劫持输入'],
         example: '@ghost_type(我不会离开你的, lock=true, send_label=回答我)',
     }),
-    reg('ui_hijack', 'meta', '临时篡改浏览器标签页标题、发送按钮文案或当前角色显示名，可配 lines=N 自动还原。', {
+    reg('ui_hijack', 'meta', '临时篡改标签页标题、发送按钮文案或角色显示名。', {
         params: [
             p('目标', '劫持目标', { values: 'title/send_btn/char_name/off', required: true }),
             p('文本', '替换文案', { required: false }),
         ],
+        lines: true,
         promptMode: 'toggle',
         aliases: ['劫持界面', '改标题'],
         example: '@ui_hijack(title, 不要关掉我, lines=2)',
     }),
-    reg('fake_alert', 'meta', '弹出仿酒馆原生或系统报错风格的假弹窗，所有操作均可安全关闭并记录选择。', {
+    reg('fake_alert', 'meta', '弹出仿原生或系统报错风格的假弹窗并记录玩家点击。', {
         params: [
             p('标题', '弹窗标题', { required: true }),
             p('正文', '弹窗内容', { required: true }),
-            p('buttons', '竖线分隔的按钮列表', { required: false, namedOnly: true }),
-            p('style', '样式(native/system)', { required: false, namedOnly: true }),
+            p('buttons', '竖线分隔的按钮列表', { values: '按钮1|按钮2', kw: true }),
+            p('style', '弹窗风格', { values: 'native/system', kw: true }),
         ],
         promptMode: 'toggle',
         aliases: ['假弹窗', '系统警告'],
         example: '@fake_alert(记忆校验失败, 检测到未授权的回溯行为, buttons=我错了|我错了, style=system)',
     }),
-    reg('choice_tamper', 'meta', '篡改紧接着出现的 @choice 选项交互（闪避、悬停改字、强制选择、倒计时）。', {
+    reg('choice_tamper', 'meta', '篡改紧接着的 @choice 选项交互（闪避/悬停改字/强制选择/倒计时）。', {
         params: [
             p('模式', '篡改模式', { values: 'evade/rewrite/force/countdown/off', required: true }),
-            p('target', '目标选项序号(从1开始)', { required: false, namedOnly: true }),
-            p('text', 'rewrite 模式下的替换文案', { required: false, namedOnly: true }),
-            p('delay', 'force/countdown 毫秒数', { required: false, namedOnly: true }),
+            p('target', '目标选项序号（从 1 开始）', { values: '序号', kw: true }),
+            p('text', 'rewrite 模式下的替换文案', { values: '文案', kw: true }),
+            p('delay', 'force/countdown 毫秒数', { values: '毫秒', kw: true }),
         ],
         promptMode: 'toggle',
         aliases: ['篡改选项', '选项劫持'],
         example: '@choice_tamper(rewrite, target=2, text=你不能选这个)',
     }),
-    reg('cursor', 'meta', '更改舞台光标样式或启用立绘视线微跟随效果，可配 lines=N 自动还原。', {
+    reg('cursor', 'meta', '切换舞台光标样式或启用立绘视线微跟随。', {
         params: [
-            p('样式', '光标/跟随模式', { values: 'eye/glitch/hide/gaze/off', required: true }),
+            p('样式', '光标或视线跟随模式', { values: 'eye/glitch/hide/gaze/off', required: true }),
         ],
+        lines: true,
         promptMode: 'toggle',
         aliases: ['光标', '视线跟随'],
         example: '@cursor(eye, lines=2)',
     }),
-    reg('toast_whisper', 'meta', '在屏幕右下角弹出私信气泡提示；切后台且已授权通知时可同步发系统通知。', {
+    reg('toast_whisper', 'meta', '右下角弹出私信气泡，后台已授权时可同步发系统通知。', {
         params: [
             p('内容', '提示文字', { required: true }),
-            p('sender', '可选发送者名称', { required: false, namedOnly: true }),
-            p('notify', '后台系统通知(true/false)', { required: false, namedOnly: true }),
+            p('sender', '发送者名称', { values: '发送者', kw: true }),
+            p('notify', '切后台时发系统通知', { values: 'true/false', kw: true }),
         ],
         promptMode: 'toggle',
         aliases: ['私信提示', '角落气泡'],
         example: '@toast_whisper(别走太远, sender=她, notify=true)',
     }),
-    reg('backlog_glitch', 'meta', '纯视觉污染 Backlog 回看记录（打黑条、删除线红字、乱码横幅），绝不改动真实聊天记录。', {
+    reg('backlog_glitch', 'meta', '视觉污染回看记录（涂黑/删改/乱码），不改动真实聊天。', {
         params: [
             p('模式', '污染模式', { values: 'redact/strike/corrupt/off', required: true }),
-            p('文本', '可选批注/横幅红字', { required: false }),
+            p('文本', '批注或横幅红字', { required: false }),
         ],
+        lines: true,
         promptMode: 'toggle',
         aliases: ['污染记录', '涂黑历史'],
         example: '@backlog_glitch(strike, 你记错了, lines=3)',
     }),
-    reg('meta_sense', 'meta', '被动感知玩家元行为（分支树 SL 回溯、连续重 roll、切后台时长、深夜时段）并注入提示上下文。', {
+    reg('meta_sense', 'meta', '被动记录玩家元行为（SL 回溯、重 roll、编辑/删除、犹豫、切后台、切角色、Esc/F5 等）到变量供模板读取。', {
         params: [],
+        bare: true,
         promptMode: 'toggle',
         aliases: ['元感知', '抓包'],
         example: '@meta_sense',
     }),
-    reg('lock', 'flow', '给紧接着的 @choice 指定选项上锁，直到 local:keys 中出现对应钥匙ID。未解锁前自动同步到 local:pending_locks（解锁后自动移除），供提示词模板 EJS 读取。', {
+    reg('lock', 'flow', '给紧接着的 @choice 选项上锁，需 local:keys 含对应钥匙ID 才解锁。', {
         params: [
-            p('选项序号', '要上锁的选项编号（从1开始）', { required: true }),
-            p('钥匙ID', '唯一钥匙标识（后续用 @var(local:keys, assign, 钥匙ID) 发放）', { required: true }),
-            p('提示说明', '可选，告诉后续 AI 与玩家这把锁对应什么真相/剧情', { required: false }),
+            p('选项序号', '要上锁的选项编号（从 1 开始）', { required: true }),
+            p('钥匙ID', '解锁所需的钥匙标识', { required: true }),
+            p('提示说明', '未解锁时的提示文案', { required: false }),
         ],
         promptMode: 'toggle',
         aliases: ['锁选项', '上锁', '钥匙锁'],
         example: '@lock(2, 不在场证明, 质问她昨晚到底在哪里)',
     }),
-    reg('timer', 'flow', '给紧接着的 @choice 添加限时倒计时；超时自动触发默认选项并记入 local:timer_expired，回溯后其他选项永久锁定。', {
+    reg('timer', 'flow', '给紧接着的 @choice 添限时倒计时，超时自动选默认项并永久锁定其余项。', {
         params: [
-            p('秒数', '倒计时秒数（如 10）', { required: true }),
-            p('超时选项序号', '可选，超时后自动选中的选项编号（从1开始，省略时默认为最后一项）', { required: false }),
+            p('秒数', '倒计时秒数', { required: true }),
+            p('超时选项序号', '超时自动选中的选项编号（默认最后一项）', { required: false }),
         ],
         promptMode: 'toggle',
         aliases: ['倒计时', '限时选择', '限时'],
         example: '@timer(10, 3)',
     }),
-    reg('if', 'flow', '根据变量条件决定是否执行后续剧本，支持 ==/!=/</>/<=/>=/contains/&&/||/! 与括号，需搭配 @endif 结束。', {
+    reg('if', 'flow', '按变量条件控制后续剧本执行（支持 ==/!=/</>/<=/>=/contains/&&/||/!），需配 @endif。', {
         params: [p('条件表达式', '如 好感度 >= 60 或 local:keys contains 不在场证明', { required: true })],
         promptMode: 'toggle',
         aliases: ['如果', '条件'],
         example: '@if(好感度 >= 60)',
     }),
-    reg('else', 'flow', '@if 条件不成立时执行的分支（可选），位于 @if 与 @endif 之间。', {
+    reg('else', 'flow', '@if 条件不成立时的分支，位于 @if 与 @endif 之间。', {
         params: [],
+        bare: true,
         promptMode: 'toggle',
         aliases: ['否则'],
         example: '@else',
     }),
     reg('endif', 'flow', '结束最近的 @if 条件分支。', {
         params: [],
+        bare: true,
         promptMode: 'toggle',
         aliases: ['结束条件'],
         example: '@endif',
     }),
-    reg('show_if', 'flow', '给紧接着的 @choice 指定选项设置显示条件：条件不满足时完全隐藏该选项（与 @lock 明牌灰显互补）。', {
+    reg('show_if', 'flow', '给紧接着的 @choice 选项设显示条件，不满足时隐藏。', {
         params: [
-            p('选项序号', '要控制的选项编号（从1开始）', { required: true }),
+            p('选项序号', '要控制的选项编号（从 1 开始）', { required: true }),
             p('条件表达式', '如 local:keys contains 不在场证明', { required: true }),
         ],
         promptMode: 'toggle',
         aliases: ['条件显示'],
         example: '@show_if(2, local:keys contains 不在场证明)',
     }),
-    reg('hide_if', 'flow', '给紧接着的 @choice 指定选项设置隐藏条件：条件满足时完全隐藏该选项。', {
+    reg('hide_if', 'flow', '给紧接着的 @choice 选项设隐藏条件，满足时隐藏。', {
         params: [
-            p('选项序号', '要控制的选项编号（从1开始）', { required: true }),
+            p('选项序号', '要控制的选项编号（从 1 开始）', { required: true }),
             p('条件表达式', '如 好感度 < 20', { required: true }),
         ],
         promptMode: 'toggle',
         aliases: ['条件隐藏'],
         example: '@hide_if(3, 好感度 < 20)',
     }),
-    reg('roll', 'flow', '前端掷骰（如 1d20、2d6+3、d100）。单参数可内联嵌套（如 @if(@roll(1d100) > 50) 或台词中）；双参数写入指定变量；加 once=false 可在每次回溯/重放时重新掷骰。', {
+    reg('roll', 'flow', '前端掷骰（如 1d20、2d6+3）；单参可内联嵌套，双参写入变量。', {
         params: [
             p('骰子表达式', '如 1d20、2d6+3、d100', { required: true }),
-            p('目标变量', '可选，写入结果的变量路径（省略则原地返回数字供嵌套）', { required: false }),
-            p('once', '可选，默认 true（同楼层固定）；填 once=false 则每次回溯/重放重新掷骰', { required: false }),
+            p('目标变量', '写入结果的变量路径（省略则原地返回数字）', { required: false }),
+            p('once', '同楼层仅掷一次（默认 true）', { values: 'true/false', kw: true, defaultValue: 'true' }),
         ],
+        inline: true,
         promptMode: 'toggle',
         aliases: ['掷骰', '骰子'],
         example: '@roll(1d20, dice, once=false)',
     }),
-    reg('spotlight', 'camera', '聚光灯聚焦：压暗背景与其他角色，只打亮指定角色；填 off 关闭，支持 lines=N 自动复原。', {
+    reg('spotlight', 'fx', '聚光灯打亮指定角色并压暗背景与他人，跨回合保持。', {
         params: [
-            p('角色名', '要打亮的角色名，或 off 关闭', { required: true }),
-            p('模式', '可选：soft / normal / dramatic', { required: false }),
+            p('角色名', '要打亮的角色名，填 off 关闭', { required: true }),
+            p('模式', '聚光灯风格', { values: 'soft/normal/dramatic' }),
         ],
+        lines: true,
         promptMode: 'toggle',
         aliases: ['聚光灯', '聚焦'],
         example: '@spotlight(Alice, dramatic, lines=2)',
     }),
-    reg('bg_blur', 'camera', '背景独立景深虚化：只虚化背景层，立绘保持锐利；支持 off/light/medium/heavy 或像素值，支持 lines=N。', {
+    reg('bg_blur', 'fx', '单独虚化背景层而保持立绘锐利，跨回合保持。', {
         params: [
-            p('强度', 'off / light / medium / heavy 或 0-24 像素值', { required: true }),
+            p('强度', '预设或 0-24 像素值，off 关闭', { values: 'off/light/medium/heavy|像素值', required: true }),
         ],
+        lines: true,
         promptMode: 'toggle',
         aliases: ['背景虚化', '景深'],
         example: '@bg_blur(medium, lines=3)',
     }),
-    reg('parallax', 'camera', '开启或关闭鼠标微视差景深（背景与立绘随鼠标轻微错位移动），不影响 @camera 运镜。', {
+    reg('parallax', 'fx', '开启鼠标微视差景深（背景与立绘随鼠标轻移），跨回合保持。', {
         params: [
-            p('强度', 'off / subtle / normal / strong 或 0-3 数值', { required: true }),
+            p('强度', '预设或 0-3 数值，off 关闭', { values: 'off/subtle/normal/strong|0-3', required: true }),
         ],
+        lines: true,
         promptMode: 'toggle',
         aliases: ['视差', '景深视差'],
         example: '@parallax(subtle)',
