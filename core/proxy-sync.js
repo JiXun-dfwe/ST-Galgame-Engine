@@ -304,6 +304,48 @@ export async function executeStReload(stReload, deps = {}) {
             return { ok: true, type, name, isActive, cssApplied };
         }
 
+
+        if (type === 'qr') {
+            const label = String(stReload.label || stReload.qr?.label || '').trim();
+            const qr = stReload.qr && typeof stReload.qr === 'object' ? stReload.qr : null;
+            const api = deps.quickReplyApi !== undefined ? deps.quickReplyApi : (typeof globalThis !== 'undefined' ? globalThis.quickReplyApi : null);
+            let liveUpdated = false;
+            if (api && name && label && qr) {
+                if (typeof api.getSetByName === 'function' && !api.getSetByName(name) && typeof api.createSet === 'function') {
+                    await api.createSet(name, {});
+                }
+                const props = {
+                    icon: qr.icon,
+                    showLabel: qr.showLabel,
+                    message: qr.message,
+                    title: qr.title,
+                    isHidden: qr.isHidden,
+                    executeOnStartup: qr.executeOnStartup,
+                    executeOnUser: qr.executeOnUser,
+                    executeOnAi: qr.executeOnAi,
+                    executeOnChatChange: qr.executeOnChatChange,
+                    executeOnGroupMemberDraft: qr.executeOnGroupMemberDraft,
+                    executeOnNewChat: qr.executeOnNewChat,
+                    executeBeforeGeneration: qr.executeBeforeGeneration,
+                    automationId: qr.automationId,
+                };
+                const existing = typeof api.getQrByLabel === 'function' ? api.getQrByLabel(name, label) : null;
+                if (existing && typeof api.updateQuickReply === 'function') {
+                    api.updateQuickReply(name, label, props);
+                    liveUpdated = true;
+                } else if (typeof api.createQuickReply === 'function') {
+                    api.createQuickReply(name, label, props);
+                    liveUpdated = true;
+                }
+            }
+            if (liveUpdated) {
+                toastr?.success(`快捷回复「${name} / ${label}」已热更新`, 'ST Galgame Engine');
+            } else {
+                toastr?.info(`快捷回复「${name}${label ? ' / ' + label : ''}」已写入磁盘，刷新页面后生效`, 'ST Galgame Engine');
+            }
+            return { ok: true, type, name, label, liveUpdated };
+        }
+
         return { ok: false, skipped: true, type, name };
     } catch (err) {
         console.warn('[STGE] stReload failed:', type, name, err);
@@ -340,6 +382,40 @@ async function handleIncomingPatches(patches) {
     }
 }
 
+
+let _slashSyncTimer = null;
+async function syncSlashCommandsToProxy(base) {
+    try {
+        const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+        const mod = await import(`${origin}/scripts/slash-commands/SlashCommandParser.js`);
+        const rawMap = mod?.SlashCommandParser?.commands;
+        if (!rawMap || typeof rawMap !== 'object') return;
+        const seen = new Set();
+        const commands = [];
+        for (const cmd of Object.values(rawMap)) {
+            if (!cmd || !cmd.name || seen.has(cmd.name)) continue;
+            seen.add(cmd.name);
+            commands.push({
+                name: String(cmd.name),
+                aliases: Array.isArray(cmd.aliases) ? cmd.aliases.map(String) : [],
+                helpString: String(cmd.helpString || ''),
+                namedArgs: Array.isArray(cmd.namedArgumentList)
+                    ? cmd.namedArgumentList.map((a) => ({ name: String(a.name || ''), required: Boolean(a.isRequired) })).filter((a) => a.name)
+                    : [],
+                unnamedArgs: Array.isArray(cmd.unnamedArgumentList)
+                    ? cmd.unnamedArgumentList.map((a) => ({ description: String(a.description || '').slice(0, 80), required: Boolean(a.isRequired) }))
+                    : [],
+            });
+        }
+        if (!commands.length) return;
+        await fetch(`${base}/mcp/slash-commands`, {
+            method: 'POST',
+            headers: { ...getRequestHeaders(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({ commands }),
+        });
+    } catch { /* silent */ }
+}
+
 export function stopProxyHotSync() {
     if (_eventSource) {
         try { _eventSource.close(); } catch { /* ignore */ }
@@ -373,6 +449,10 @@ export function startProxyHotSync(opts) {
             _eventSource = es;
         } catch { /* ignore */ }
     }
+
+    // 3. Push live SlashCommandParser registry snapshot for MCP command validation & lookup
+    if (_slashSyncTimer) clearTimeout(_slashSyncTimer);
+    _slashSyncTimer = setTimeout(() => { syncSlashCommandsToProxy(base); }, 1500);
 }
 
 export function restartProxyHotSync() {

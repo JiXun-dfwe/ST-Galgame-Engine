@@ -193,4 +193,30 @@ test('core/proxy-sync', async (t) => {
         assert.equal(styleEl.textContent, '.vn-box { color: #fff; }');
         assert.equal(infoToasts.length, 1);
     });
+
+    await t.test('executeStReload: qr creates missing set & upserts QuickReply via quickReplyApi', async () => {
+        const sets = new Map();
+        const api = {
+            getSetByName: (n) => sets.get(n) || null,
+            createSet: async (n) => { sets.set(n, new Map()); },
+            getQrByLabel: (s, l) => sets.get(s)?.get(l) || null,
+            createQuickReply: (s, l, p) => { sets.get(s).set(l, { ...p, label: l }); },
+            updateQuickReply: (s, l, p) => { sets.get(s).set(l, { ...p, label: l, updated: true }); },
+        };
+        const r1 = await executeStReload(
+            { type: 'qr', name: 'STGE工具', label: '跳转', qr: { label: '跳转', message: '/echo hi' } },
+            { quickReplyApi: api, toastr: { success: () => {} } },
+        );
+        assert.equal(r1.ok, true);
+        assert.equal(r1.liveUpdated, true);
+        assert.equal(sets.get('STGE工具').get('跳转').message, '/echo hi');
+
+        const r2 = await executeStReload(
+            { type: 'qr', name: 'STGE工具', label: '跳转', qr: { label: '跳转', message: '/echo ok' } },
+            { quickReplyApi: api, toastr: { success: () => {} } },
+        );
+        assert.equal(r2.ok, true);
+        assert.equal(sets.get('STGE工具').get('跳转').updated, true);
+        assert.equal(sets.get('STGE工具').get('跳转').message, '/echo ok');
+    });
 });
