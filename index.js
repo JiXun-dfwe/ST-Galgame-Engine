@@ -31,7 +31,7 @@ import { CgOrchestrator } from './workbench/cg-orchestrator.js';
 import { createSpriteWorkbench } from './workbench/sprite-workbench.js';
 import { createPictureSearchDrawer } from './workbench/picture-search-drawer.js';
 import { setProxyBaseUrl } from './core/proxy-config.js';
-import { startProxyHotSync, applyStgePatchToSettings, applyAgentCustomCss } from './core/proxy-sync.js';
+import { startProxyHotSync, applyStgePatchToSettings } from './core/proxy-sync.js';
 import { createFloorControls } from './ui/floor-controls.js';
 import { createDirectiveConsole } from './ui/directive-console.js';
 import { createFloorProgressStore } from './core/floor-progress-store.js';
@@ -863,7 +863,6 @@ function initExtension() {
         runtime,
     };
 
-    applyAgentCustomCss(getSettings());
     startProxyHotSync({
         getSettings,
         saveSettings,

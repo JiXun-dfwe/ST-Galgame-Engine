@@ -53,7 +53,6 @@ test('core/proxy-sync', async (t) => {
             bgRenames: { '教室': '教室, 黄昏教室, classroom, classroom_sunset' },
             audioRenames: { bgm: { '日常': '日常, daily' } },
             promptTemplates: { directorPromptTemplate: 'custom director', thoughtRuleTemplate: 'ignored', audioRuleTemplate: 'ignored', varStateTemplate: 'ignored' },
-            customCss: '.stge-dialogue-box { border-radius: 16px; }',
         });
         assert.equal(res.changed, true);
         assert.equal(res.bgRenamed, 1);
@@ -67,8 +66,6 @@ test('core/proxy-sync', async (t) => {
         assert.equal(settings.thoughtRuleTemplate, undefined);
         assert.equal(settings.audioRuleTemplate, undefined);
         assert.equal(settings.varStateTemplate, undefined);
-        assert.equal(res.cssUpdated, true);
-        assert.equal(settings.agentCustomCss, '.stge-dialogue-box { border-radius: 16px; }');
     });
 
     await t.test('executeStReload: targeted worldbook reload only evicts target book & reloads matching editor', async () => {
@@ -158,11 +155,42 @@ test('core/proxy-sync', async (t) => {
         assert.equal(rChar.ok, true);
         assert.equal(charsRefreshed, true);
 
-        const rTheme = await executeStReload(
-            { type: 'theme', name: 'ST-Galgame-VN' },
-            { toastr: { info: (m) => infoToasts.push(m) } },
+        const styleEl = { textContent: '', setAttribute() {} };
+        const textareaEl = { value: '' };
+        const fakeDoc = {
+            getElementById: (id) => (id === 'custom-style' ? styleEl : (id === 'customCSS' ? textareaEl : null)),
+        };
+        const fakePowerUser = { theme: 'ST-Galgame-VN', custom_css: '' };
+        let savedDebounced = false;
+        const successToasts = [];
+        const rThemeActive = await executeStReload(
+            { type: 'theme', name: 'ST-Galgame-VN', customCss: '.vn-box { color: #fff; }' },
+            {
+                importModule: async () => ({ power_user: fakePowerUser }),
+                document: fakeDoc,
+                getContext: () => ({ saveSettingsDebounced: () => { savedDebounced = true; } }),
+                toastr: { success: (m) => successToasts.push(m), info: (m) => infoToasts.push(m) },
+            },
         );
-        assert.equal(rTheme.ok, true);
+        assert.equal(rThemeActive.ok, true);
+        assert.equal(rThemeActive.cssApplied, true);
+        assert.equal(styleEl.textContent, '.vn-box { color: #fff; }');
+        assert.equal(textareaEl.value, '.vn-box { color: #fff; }');
+        assert.equal(fakePowerUser.custom_css, '.vn-box { color: #fff; }');
+        assert.equal(savedDebounced, true);
+        assert.equal(successToasts.length, 1);
+
+        const rThemeOther = await executeStReload(
+            { type: 'theme', name: 'OtherTheme', customCss: '.other {}' },
+            {
+                importModule: async () => ({ power_user: fakePowerUser }),
+                document: fakeDoc,
+                toastr: { success: (m) => successToasts.push(m), info: (m) => infoToasts.push(m) },
+            },
+        );
+        assert.equal(rThemeOther.ok, true);
+        assert.equal(rThemeOther.cssApplied, false);
+        assert.equal(styleEl.textContent, '.vn-box { color: #fff; }');
         assert.equal(infoToasts.length, 1);
     });
 });

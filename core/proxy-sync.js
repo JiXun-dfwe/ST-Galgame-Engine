@@ -22,7 +22,6 @@ export function applyStgePatchToSettings(settings, patch) {
     let directivesUpserted = 0;
     let togglesUpdated = 0;
     let templatesUpdated = 0;
-    let cssUpdated = false;
 
     if (patch.bgRenames && typeof patch.bgRenames === 'object' && target.bgMappings && typeof target.bgMappings === 'object') {
         for (const [oldTag, newTag] of Object.entries(patch.bgRenames)) {
@@ -152,15 +151,9 @@ export function applyStgePatchToSettings(settings, patch) {
         }
     }
 
-    if (typeof patch.customCss === 'string') {
-        if (target.agentCustomCss !== patch.customCss) {
-            target.agentCustomCss = patch.customCss;
-            cssUpdated = true;
-        }
-    }
 
-    const changed = (bgAdded + bgRenamed + audioAdded + audioRenamed + directivesUpserted + togglesUpdated + templatesUpdated) > 0 || cssUpdated;
-    return { changed, scope, bgAdded, bgRenamed, audioAdded, audioRenamed, directivesUpserted, togglesUpdated, templatesUpdated, cssUpdated };
+    const changed = (bgAdded + bgRenamed + audioAdded + audioRenamed + directivesUpserted + togglesUpdated + templatesUpdated) > 0;
+    return { changed, scope, bgAdded, bgRenamed, audioAdded, audioRenamed, directivesUpserted, togglesUpdated, templatesUpdated };
 }
 
 let _eventSource = null;
@@ -273,11 +266,42 @@ export async function executeStReload(stReload, deps = {}) {
         }
 
         if (type === 'theme') {
-            toastr?.info(
-                name ? `主题「${name}」已写入磁盘，如需切换生效请在外观设置重新选择或刷新` : '主题已写入磁盘，请重新选择主题或刷新',
-                'ST Galgame Engine',
-            );
-            return { ok: true, type, name };
+            const customCss = typeof stReload.customCss === 'string' ? stReload.customCss : undefined;
+            const doc = deps.document !== undefined ? deps.document : (typeof document !== 'undefined' ? document : null);
+            let pu = null;
+            try { pu = await importModule('/scripts/power-user.js'); } catch { /* ignore */ }
+            const activeTheme = String(pu?.power_user?.theme || '').trim();
+            const isActive = !activeTheme || !name || activeTheme === name;
+            let cssApplied = false;
+            if (isActive && customCss !== undefined) {
+                if (pu?.power_user) pu.power_user.custom_css = customCss;
+                if (doc) {
+                    const textarea = doc.getElementById('customCSS');
+                    if (textarea) textarea.value = customCss;
+                    let style = doc.getElementById('custom-style');
+                    if (!style && doc.head) {
+                        style = doc.createElement('style');
+                        style.setAttribute('type', 'text/css');
+                        style.setAttribute('id', 'custom-style');
+                        doc.head.appendChild(style);
+                    }
+                    if (style) {
+                        style.textContent = customCss;
+                        cssApplied = true;
+                    }
+                }
+                const ctx = getContext();
+                try { ctx?.saveSettingsDebounced?.(); } catch { /* ignore */ }
+            }
+            if (cssApplied) {
+                toastr?.success(name ? `主题「${name}」CSS 已实时生效` : '主题 CSS 已实时生效', 'ST Galgame Engine');
+            } else {
+                toastr?.info(
+                    name ? `主题「${name}」已写入磁盘（非当前激活主题，切换后生效）` : '主题已写入磁盘，切换后生效',
+                    'ST Galgame Engine',
+                );
+            }
+            return { ok: true, type, name, isActive, cssApplied };
         }
 
         return { ok: false, skipped: true, type, name };
@@ -306,7 +330,6 @@ async function handleIncomingPatches(patches) {
             if (summary.directivesUpserted) parts.push(`自定义指令+${summary.directivesUpserted}`);
             if (summary.togglesUpdated) parts.push(`开关+${summary.togglesUpdated}`);
             if (summary.templatesUpdated) parts.push(`模板+${summary.templatesUpdated}`);
-            if (summary.cssUpdated) { applyAgentCustomCss(s); parts.push('主题样式已更新'); }
             const label = patch.note || `热同步 (${summary.scope})`;
             window.toastr?.success(`${label}：${parts.join('，')}`, 'ST Galgame Engine');
         }
@@ -356,18 +379,3 @@ export function restartProxyHotSync() {
     if (_opts) startProxyHotSync(_opts);
 }
 
-export function applyAgentCustomCss(settings) {
-    if (typeof document === 'undefined') return;
-    const css = String(settings?.agentCustomCss || '').trim();
-    let el = document.getElementById('stge-agent-custom-css');
-    if (!css) {
-        if (el) el.remove();
-        return;
-    }
-    if (!el) {
-        el = document.createElement('style');
-        el.id = 'stge-agent-custom-css';
-        document.head.appendChild(el);
-    }
-    if (el.textContent !== css) el.textContent = css;
-}

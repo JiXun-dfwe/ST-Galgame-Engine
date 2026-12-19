@@ -511,7 +511,6 @@ export const DEFAULT_SPRITE_BASE_PROMPT = '视觉小说角色立绘，上半身�
 export const DEFAULT_SETTINGS = Object.freeze({
     enabled: false,
     proxyBaseUrl: '',
-    agentCustomCss: '',
     enhanceWaifuMode: true,
     autoSpriteLighting: true,
     mouseParallax: false,
