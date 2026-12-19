@@ -2,6 +2,7 @@ import { DEFAULT_SPRITE_BASE_PROMPT, DEFAULT_ENABLED_DIRECTIVES, DEFAULT_TAKEOVE
 import { Popup } from '../../../../popup.js';
 import { DEFAULT_DIRECTOR_PROMPT_TEMPLATE, DEFAULT_THOUGHT_RULE_TEMPLATE, DEFAULT_CG_RULE_TEMPLATE, DEFAULT_AUDIO_RULE_TEMPLATE, DEFAULT_STAGE_STATE_TEMPLATE, DEFAULT_VAR_STATE_TEMPLATE, buildChoiceNudgeBlock } from '../core/prompt-injector.js';
 import { readBlobAsDataUrl } from '../core/utils.js';
+import { getProxyBase } from '../core/proxy-config.js';
 import { createResourceEditors } from './resource-editors.js';
 import { createStageManagerPanel } from './stage-manager-panel.js';
 import { buildCgPrompt, DEFAULT_CG_PROMPT_TEMPLATE } from './cg-orchestrator.js';
@@ -370,11 +371,11 @@ function wireWorkbenchEvents(modal) {
         try {
             let targetUrl = url;
             if (pixivId) {
-                const pr = await fetch(`/api/plugins/pixiv-proxy/illust/${encodeURIComponent(pixivId)}/pages`);
+                const pr = await fetch(`${getProxyBase('pixiv')}/illust/${encodeURIComponent(pixivId)}/pages`);
                 const pd = await pr.json().catch(() => null);
                 const first = Array.isArray(pd?.pages) ? pd.pages[0] : null;
                 const rawUrl = first?.original || first?.regular || first?.small || first?.urls?.original || first?.urls?.regular || first?.urls?.small || '';
-                if (rawUrl) targetUrl = `/api/plugins/pixiv-proxy/img?url=${encodeURIComponent(rawUrl)}`;
+                if (rawUrl) targetUrl = `${getProxyBase('pixiv')}/img?url=${encodeURIComponent(rawUrl)}`;
             }
             const resp = await fetch(targetUrl);
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);

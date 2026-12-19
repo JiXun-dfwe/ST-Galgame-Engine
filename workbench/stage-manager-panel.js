@@ -3,6 +3,7 @@ import { parseScriptWithErrors } from '../core/script-parser.js';
 import { escapeHtml, readBlobAsDataUrl } from '../core/utils.js';
 import { createAudioPreview } from './editors/audio-preview.js';
 import { getStContext, getRequestHeaders } from '../core/st-context.js';
+import { getProxyBase } from '../core/proxy-config.js';
 import { stripSameOriginUrl, normalizeAudioUrlKey, extractAudioFingerprint, saveAudioTitleMeta, lookupAudioTitleMeta, fetchAudioFavoriteMeta } from './editors/audio-title-cache.js';
 
 export function createStageManagerPanel({ getSettings, saveSettings, runtime }) {
@@ -197,7 +198,7 @@ export function createStageManagerPanel({ getSettings, saveSettings, runtime }) 
         const raw = stripSameOrigin(url);
         if (!raw) return '';
         const noHash = raw.split('#')[0];
-        const isProxyStream = /^\/api\/plugins\/picture-proxy\//i.test(noHash);
+        const isProxyStream = /^(?:https?:\/\/[^/]+)?(?:\/api\/plugins\/(?:stge-proxy\/picture|picture-proxy)|\/picture)\//i.test(noHash);
         const base = isProxyStream ? noHash : noHash.split('?')[0];
         try { return decodeURIComponent(base); } catch { return base; }
     }
@@ -244,14 +245,14 @@ export function createStageManagerPanel({ getSettings, saveSettings, runtime }) 
         if (btn) btn.disabled = true;
         try {
             let finalUrl = url;
-            const m = url.match(/^\/api\/plugins\/picture-proxy\/(wallhaven|safebooru|konachan|yandere)\/stream\/([^?]+)(?:\?(.*))?$/i);
+            const m = url.match(/^(?:https?:\/\/[^/]+)?(?:\/api\/plugins\/(?:stge-proxy\/picture|picture-proxy)|\/picture)\/(wallhaven|safebooru|konachan|yandere)\/stream\/([^?]+)(?:\?(.*))?$/i);
             if (m) {
                 const provider = m[1].toLowerCase();
                 const id = decodeURIComponent(m[2]);
                 const qs = new URLSearchParams(m[3] || '');
                 const imageUrl = qs.get('url') || '';
                 const ext = qs.get('ext') || 'jpg';
-                const resp = await fetch(`/api/plugins/picture-proxy/${provider}/favorite`, {
+                const resp = await fetch(`${getProxyBase('picture')}/${provider}/favorite`, {
                     method: 'POST',
                     headers: getRequestHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ id, imageUrl, ext }),

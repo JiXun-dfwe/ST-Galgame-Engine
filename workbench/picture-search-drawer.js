@@ -5,6 +5,7 @@ import {
     normalizePictureProvider,
 } from './editors/picture-search.js';
 import { escapeHtml, readBlobAsDataUrl } from '../core/utils.js';
+import { getProxyBase, getProxyRoot, setProxyBaseUrl, resolveProxyUrl } from '../core/proxy-config.js';
 import { getRequestHeaders } from '../core/st-context.js';
 import { openImageLightbox } from '../ui/floor-controls.js';
 
@@ -318,14 +319,14 @@ export function createPictureSearchDrawer({ getSettings, saveSettings, runtime }
                 if (res.provider === 'pixiv') {
                     savedUrl = await resolvePictureFullUrl(item);
                 } else {
-                    const favResp = await fetch(`/api/plugins/picture-proxy/${res.provider}/favorite`, {
+                    const favResp = await fetch(`${getProxyBase('picture')}/${res.provider}/favorite`, {
                         method: 'POST',
                         headers: getRequestHeaders({ 'Content-Type': 'application/json' }),
                         body: JSON.stringify({ id: item.id, imageUrl: item.imageUrl || '', ext: item.ext || 'jpg' }),
                     });
                     const favData = await favResp.json().catch(() => null);
                     if (!favResp.ok || !favData?.ok || !favData.favoriteUrl) throw new Error(favData?.error || '收藏失败');
-                    savedUrl = favData.favoriteUrl;
+                    savedUrl = resolveProxyUrl(favData.favoriteUrl);
                 }
                 const finalTag = `${qTag}_${item.id}`;
                 await runtime.spriteWorkbench?.addBgMapping?.(finalTag, savedUrl);
@@ -421,7 +422,17 @@ export function createPictureSearchDrawer({ getSettings, saveSettings, runtime }
         drawerEl.innerHTML = `
             <div class="stge-pic-drawer-head" id="stge-pic-drawer-head">
                 <div class="stge-pic-drawer-title"><i class="fa-solid fa-magnifying-glass"></i> 在线搜图 <span id="stge-pic-count-badge"></span></div>
-                <button type="button" class="menu_button stge-pic-close-btn" id="stge-pic-close" title="关闭"><i class="fa-solid fa-xmark"></i></button>
+                <div style="display:flex;gap:4px;align-items:center;">
+                    <button type="button" class="menu_button stge-pic-close-btn" id="stge-pic-proxy-toggle" title="代理地址与 Cookie 配置"><i class="fa-solid fa-gear"></i></button>
+                    <button type="button" class="menu_button stge-pic-close-btn" id="stge-pic-close" title="关闭"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+            <div class="stge-pic-drawer-bar" id="stge-pic-proxy-bar" style="display:none;border-bottom:1px dashed rgba(255,255,255,0.12);">
+                <div class="stge-pic-bar-row">
+                    <input type="text" class="text_pole stge-pic-query" id="stge-pic-proxy-url" placeholder="独立代理地址（留空走酒馆插件，如 http://127.0.0.1:8787）" />
+                    <button type="button" class="menu_button stge-pic-go-btn" id="stge-pic-proxy-save" title="保存代理地址">保存</button>
+                    <button type="button" class="menu_button stge-pic-go-btn" id="stge-pic-proxy-open" title="打开代理配置页（Cookie/密钥/状态）"><i class="fa-solid fa-up-right-from-square"></i> 配置页</button>
+                </div>
             </div>
             <div class="stge-pic-drawer-bar">
                 <div class="stge-pic-bar-row">
@@ -471,6 +482,27 @@ export function createPictureSearchDrawer({ getSettings, saveSettings, runtime }
         syncControls();
 
         drawerEl.querySelector('#stge-pic-close')?.addEventListener('click', close);
+        const proxyBar = drawerEl.querySelector('#stge-pic-proxy-bar');
+        const proxyInput = drawerEl.querySelector('#stge-pic-proxy-url');
+        if (proxyInput) proxyInput.value = getSettings()?.proxyBaseUrl || '';
+        drawerEl.querySelector('#stge-pic-proxy-toggle')?.addEventListener('click', () => {
+            if (!proxyBar) return;
+            const show = proxyBar.style.display === 'none';
+            proxyBar.style.display = show ? '' : 'none';
+            if (show && proxyInput) proxyInput.value = getSettings()?.proxyBaseUrl || '';
+        });
+        drawerEl.querySelector('#stge-pic-proxy-save')?.addEventListener('click', () => {
+            const val = String(proxyInput?.value || '').trim().replace(/\/+$/, '');
+            const s = getSettings();
+            if (s) s.proxyBaseUrl = val;
+            setProxyBaseUrl(val);
+            saveSettings?.();
+            window.toastr?.success(val ? `已切换至独立代理：${val}` : '已恢复默认酒馆插件代理', 'ST Galgame Engine');
+        });
+        drawerEl.querySelector('#stge-pic-proxy-open')?.addEventListener('click', () => {
+            const base = getProxyRoot();
+            window.open(`${base}/`, '_blank', 'noopener');
+        });
         drawerEl.querySelector('#stge-pic-provider')?.addEventListener('change', syncControls);
         drawerEl.querySelector('#stge-pic-go')?.addEventListener('click', () => runSearch(1));
         drawerEl.querySelector('#stge-pic-query')?.addEventListener('keydown', (e) => {

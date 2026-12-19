@@ -1,3 +1,4 @@
+import { resolveProxyUrl } from '../core/proxy-config.js';
 /**
  * Lightweight Background & Event CG Layer.
  * Completely delegates character sprites and positioning to Prome / SillyTavern's native
@@ -1244,7 +1245,7 @@ export class StageRenderer {
     async _preloadAndDecode(url) {
         const img = new Image();
         img.decoding = 'async';
-        img.src = url;
+        img.src = resolveProxyUrl(url);
         if (typeof img.decode === 'function') await img.decode();
         else await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
         return img;
@@ -1278,7 +1279,8 @@ export class StageRenderer {
         this.lastAiBgTag = null;
     }
 
-    _toCssUrl(url) {
+    _toCssUrl(rawUrl) {
+        const url = resolveProxyUrl(rawUrl);
         const safe = String(url || '')
             .replace(/[\r\n]/g, '')
             .replace(/\\/g, '\\\\')

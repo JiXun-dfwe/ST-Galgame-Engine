@@ -3,6 +3,7 @@ import { escapeHtml } from '../../core/utils.js';
 import { getRequestHeaders } from '../../core/st-context.js';
 import { Popup } from '../../../../../popup.js';
 import { saveAudioTitleMeta } from './audio-title-cache.js';
+import { getProxyBase } from '../../core/proxy-config.js';
 
 export function createAudioEditor({
     getSettings,
@@ -85,7 +86,7 @@ export function createAudioEditor({
             delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
             delBtn.addEventListener('click', async () => {
                 const removedUrl = String(row.url || '').trim();
-                const isFav = /^\/api\/plugins\/audio-proxy\/(netease|sfx)\/favorite\/(\d+)/.exec(removedUrl);
+                const isFav = /^(?:https?:\/\/[^/]+)?(?:\/api\/plugins\/(?:stge-proxy\/audio|audio-proxy)|\/audio)\/(netease|sfx)\/favorite\/(\d+)/i.exec(removedUrl);
                 const isUploaded = /^\/?(?:user\/)?files\/stge_/i.test(removedUrl);
                 if (!removedUrl || (!isFav && !isUploaded)) {
                     rows.splice(index, 1);
@@ -118,7 +119,7 @@ export function createAudioEditor({
                 try {
                     const headers = getRequestHeaders();
                     if (isFav) {
-                        const resp = await fetch(`/api/plugins/audio-proxy/${isFav[1]}/favorite/${isFav[2]}`, { method: 'DELETE', headers });
+                        const resp = await fetch(`${getProxyBase('audio')}/${isFav[1]}/favorite/${isFav[2]}`, { method: 'DELETE', headers });
                         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                     } else if (isUploaded) {
                         const resp = await fetch('/api/files/delete', {
@@ -232,7 +233,7 @@ export function createAudioEditor({
             const page = Math.max(1, Number(targetPage) || 1);
             const limit = 10;
             const provider = searchProviderSel?.value === 'freesound' ? 'freesound' : 'netease';
-            const apiBase = provider === 'netease' ? '/api/plugins/audio-proxy/netease' : '/api/plugins/audio-proxy/sfx';
+            const apiBase = `${getProxyBase('audio')}/${provider === 'netease' ? 'netease' : 'sfx'}`;
             const params = new URLSearchParams({ q, limit: String(limit), page: String(page) });
             if (provider === 'freesound') {
                 const minDur = (sfxMinDurInput?.value || '').trim();

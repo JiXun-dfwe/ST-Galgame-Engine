@@ -1,3 +1,4 @@
+import { resolveProxyUrl } from '../../core/proxy-config.js';
 export function createAudioPreview({ playingIcon = 'fa-pause', playingTitle = '暂停试听' } = {}) {
     let previewAudio = null;
     let previewUrl = '';
@@ -43,7 +44,7 @@ export function createAudioPreview({ playingIcon = 'fa-pause', playingTitle = '�
             return;
         }
         stopPreview();
-        const audio = new Audio(clean);
+        const audio = new Audio(resolveProxyUrl(clean));
         audio.volume = 0.7;
         previewAudio = audio;
         previewUrl = clean;

@@ -1,3 +1,5 @@
+import { getProxyBase, resolveProxyUrl } from '../../core/proxy-config.js';
+
 export const PICTURE_PROVIDERS = [
     { id: 'safebooru', label: 'Safebooru', kind: 'booru' },
     { id: 'konachan', label: 'Konachan', kind: 'booru' },
@@ -11,7 +13,7 @@ export const PICTURE_PROVIDER_LABELS = Object.fromEntries(
 );
 
 const VALID_PROVIDER_IDS = new Set(PICTURE_PROVIDERS.map((p) => p.id));
-const PIXIV_API_BASE = '/api/plugins/pixiv-proxy';
+const getPixivApiBase = () => getProxyBase('pixiv');
 const pixivFullUrlCache = new Map();
 
 export function normalizePictureProvider(raw, fallback = 'safebooru') {
@@ -25,14 +27,14 @@ export function isBooruProvider(provider) {
 }
 
 export function resolvePictureUrls(item) {
-    const thumbUrl = `${item?.proxyThumbUrl || ''}?url=${encodeURIComponent(item?.thumbUrl || '')}`;
-    const streamUrl = `${item?.streamUrl || ''}?url=${encodeURIComponent(item?.imageUrl || '')}&ext=${encodeURIComponent(item?.ext || 'jpg')}`;
+    const thumbUrl = `${resolveProxyUrl(item?.proxyThumbUrl || '')}?url=${encodeURIComponent(item?.thumbUrl || '')}`;
+    const streamUrl = `${resolveProxyUrl(item?.streamUrl || '')}?url=${encodeURIComponent(item?.imageUrl || '')}&ext=${encodeURIComponent(item?.ext || 'jpg')}`;
     return { resolvedThumb: thumbUrl, resolvedStream: streamUrl };
 }
 
 export function pixivProxyImg(rawUrl) {
     if (!rawUrl) return '';
-    return `${PIXIV_API_BASE}/img?url=${encodeURIComponent(rawUrl)}`;
+    return `${getPixivApiBase()}/img?url=${encodeURIComponent(rawUrl)}`;
 }
 
 function normalizeQueryForProvider(provider, rawQuery) {
@@ -54,11 +56,11 @@ async function searchPixiv({ q, page = 1, orientation = 'any', rating = 'all', s
         p: String(page),
         quality: quality ? '1' : '0',
     });
-    const resp = await fetch(`${PIXIV_API_BASE}/search?${params.toString()}`, signal ? { signal } : undefined);
+    const resp = await fetch(`${getPixivApiBase()}/search?${params.toString()}`, signal ? { signal } : undefined);
     const text = await resp.text();
     let data = null;
     try { data = JSON.parse(text); } catch {
-        if (text.trim().startsWith('<')) throw new Error('未检测到 pixiv-proxy 服务端插件，请先安装并重启 SillyTavern');
+        if (text.trim().startsWith('<')) throw new Error('未检测到 stge-proxy 服务端插件，请先安装并重启 SillyTavern 或启动独立代理');
         throw new Error(`Pixiv 接口响应异常 (HTTP ${resp.status})`);
     }
     if (!resp.ok || !data?.ok) {
@@ -135,7 +137,7 @@ export async function searchPictures({
         if (categories) params.set('categories', String(categories));
         if (ratios) params.set('ratios', String(ratios));
     }
-    const resp = await fetch(`/api/plugins/picture-proxy/${prov}/search?${params.toString()}`, signal ? { signal } : undefined);
+    const resp = await fetch(`${getProxyBase('picture')}/${prov}/search?${params.toString()}`, signal ? { signal } : undefined);
     const data = await resp.json().catch(() => null);
     if (!resp.ok || !data?.ok) {
         throw new Error(data?.error || `HTTP ${resp.status}`);
@@ -169,7 +171,7 @@ export async function resolvePictureFullUrl(item) {
     const id = String(item.id || '');
     if (pixivFullUrlCache.has(id)) return pixivFullUrlCache.get(id);
     try {
-        const resp = await fetch(`${PIXIV_API_BASE}/illust/${encodeURIComponent(id)}/pages`);
+        const resp = await fetch(`${getPixivApiBase()}/illust/${encodeURIComponent(id)}/pages`);
         const data = await resp.json().catch(() => null);
         const first = Array.isArray(data?.pages) ? data.pages[0] : null;
         const rawUrl = first?.original || first?.regular || first?.small || first?.urls?.original || first?.urls?.regular || first?.urls?.small || '';

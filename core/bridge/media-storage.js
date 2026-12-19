@@ -1,3 +1,4 @@
+import { getProxyBase } from '../proxy-config.js';
 import { readBlobAsBase64 } from '../utils.js';
 import { fuzzyMatchTag, hasExactTagAlias } from '../tag-matcher.js';
 
@@ -119,7 +120,7 @@ export const mediaStorageMethods = {
                     params.set('ratios', '16x9,16x10');
                     params.set('sorting', 'favorites');
                 }
-                const resp = await fetch(`/api/plugins/picture-proxy/${provider}/search?${params.toString()}`);
+                const resp = await fetch(`${getProxyBase('picture')}/${provider}/search?${params.toString()}`);
                 if (!resp.ok) return null;
                 const data = await resp.json().catch(() => null);
                 const items = Array.isArray(data?.results) ? data.results : [];

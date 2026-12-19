@@ -1,4 +1,5 @@
 import { getRequestHeaders } from '../core/st-context.js';
+import { getProxyBase, resolveProxyUrl } from '../core/proxy-config.js';
 /**
  * 3-Track Web Audio API Manager (BGM + Ambience + SFX).
  * - BGM: looping track with 1.5s linear/exponential crossfade; identical tag does not restart.
@@ -232,10 +233,10 @@ export class AudioManager {
                         const resolver = window.NeteaseBgmProxy?.resolveBgm;
                         data = resolver
                             ? await resolver(clean)
-                            : await fetch(`/api/plugins/audio-proxy/netease/resolve?q=${encodeURIComponent(clean)}`).then(r => (r.ok ? r.json() : null));
+                            : await fetch(`${getProxyBase('audio')}/netease/resolve?q=${encodeURIComponent(clean)}`).then(r => (r.ok ? r.json() : null));
                     } else if (mode === 'freesound') {
                         const fsKey = String(this.getSettings()?.freesoundApiKey || '').trim();
-                        data = await fetch(`/api/plugins/audio-proxy/sfx/resolve?q=${encodeURIComponent(clean)}&mode=${sub}${fsKey ? '&token=' + encodeURIComponent(fsKey) : ''}`).then(r => (r.ok ? r.json() : null));
+                        data = await fetch(`${getProxyBase('audio')}/sfx/resolve?q=${encodeURIComponent(clean)}&mode=${sub}${fsKey ? '&token=' + encodeURIComponent(fsKey) : ''}`).then(r => (r.ok ? r.json() : null));
                     }
                     if (data?.ok && data.streamUrl) {
                         const meta = {
@@ -280,7 +281,7 @@ export class AudioManager {
         const cleanUrl = String(url || '').trim();
         if (!cleanUrl) return true;
         const extractId = (u) => {
-            const m = String(u || '').match(/\/api\/plugins\/audio-proxy\/(netease|sfx|freesound)\/(?:stream|favorite|favorites|file|play)\/(\d+)/i);
+            const m = String(u || '').match(/(?:\/api\/plugins\/(?:stge-proxy\/audio|audio-proxy)|\/audio)\/(netease|sfx|freesound)\/(?:stream|favorite|favorites|file|play)\/(\d+)/i);
             return m ? `${m[1].toLowerCase() === 'netease' ? 'netease' : 'freesound'}:${m[2]}` : '';
         };
         const urlId = extractId(cleanUrl);
@@ -394,7 +395,7 @@ export class AudioManager {
         const prevMeta = this.getResolvedAudioMeta(ch, clean);
         const exclude = prevMeta?.id ? `&exclude=${encodeURIComponent(prevMeta.id)}` : '';
         const sub = loop ? 'loop' : 'oneshot';
-        const apiBase = mode === 'netease' ? '/api/plugins/audio-proxy/netease' : '/api/plugins/audio-proxy/sfx';
+        const apiBase = `${getProxyBase('audio')}/${mode === 'netease' ? 'netease' : 'sfx'}`;
         const fsKey = String(this.getSettings()?.freesoundApiKey || '').trim();
         const extra = mode === 'freesound' ? `&mode=${sub}${fsKey ? '&token=' + encodeURIComponent(fsKey) : ''}` : '';
         const resp = await fetch(`${apiBase}/resolve?q=${encodeURIComponent(clean)}&refresh=1${extra}${exclude}`);
@@ -421,7 +422,7 @@ export class AudioManager {
     async favoriteAudioItem({ provider, id, previewUrl = '', ext = 'mp3', name = '', artist = '' }) {
         const cleanId = String(id || '').replace(/[^\d]/g, '');
         if (!cleanId) return null;
-        const apiBase = provider === 'netease' ? '/api/plugins/audio-proxy/netease' : '/api/plugins/audio-proxy/sfx';
+        const apiBase = `${getProxyBase('audio')}/${provider === 'netease' ? 'netease' : 'sfx'}`;
         const resp = await fetch(`${apiBase}/favorite`, {
             method: 'POST',
             headers: getRequestHeaders({ 'Content-Type': 'application/json' }),
@@ -524,7 +525,7 @@ export class AudioManager {
         const audio = new Audio();
         audio.crossOrigin = 'anonymous';
         audio.loop = true;
-        audio.src = url;
+        audio.src = resolveProxyUrl(url);
 
         const source = ctx.createMediaElementSource(audio);
         const gain = ctx.createGain();
@@ -548,7 +549,7 @@ export class AudioManager {
             try { audio.pause(); audio.removeAttribute('src'); audio.load(); source.disconnect(); gain.disconnect(); } catch { /* ignore */ }
             const plain = new Audio();
             plain.loop = true;
-            plain.src = url;
+            plain.src = resolveProxyUrl(url);
             plain.volume = this._getFallbackVolume(channel);
             node.audio = plain;
             node.source = null;
@@ -745,7 +746,7 @@ export class AudioManager {
         if (this._sfxBufferCache.has(url)) return this._sfxBufferCache.get(url);
         const ctx = this._ensureContext();
         if (!ctx) return Promise.resolve(null);
-        const p = fetch(url, { mode: 'cors' })
+        const p = fetch(resolveProxyUrl(url), { mode: 'cors' })
             .then(res => (res.ok ? res.arrayBuffer() : null))
             .then(buf => (buf ? ctx.decodeAudioData(buf) : null))
             .then((decoded) => {
@@ -769,7 +770,7 @@ export class AudioManager {
     }
 
     _playSfxFallback(url, onError = null) {
-        const plain = new Audio(url);
+        const plain = new Audio(resolveProxyUrl(url));
         plain.volume = this._getFallbackVolume('sfx');
         let handled = false;
         const fail = () => {
@@ -899,7 +900,7 @@ export class AudioManager {
                         this._sfxLoopNode = src; return;
                     } catch {}
                 }
-                const plain = new Audio(targetUrl); plain.loop = true; plain.volume = this._getFallbackVolume('sfx');
+                const plain = new Audio(resolveProxyUrl(targetUrl)); plain.loop = true; plain.volume = this._getFallbackVolume('sfx');
                 let failed = false;
                 const onFail = () => {
                     if (!allowRetry || failed) return;

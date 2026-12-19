@@ -30,6 +30,7 @@ import { TtsRouter } from './engine/tts-router.js';
 import { CgOrchestrator } from './workbench/cg-orchestrator.js';
 import { createSpriteWorkbench } from './workbench/sprite-workbench.js';
 import { createPictureSearchDrawer } from './workbench/picture-search-drawer.js';
+import { setProxyBaseUrl } from './core/proxy-config.js';
 import { createFloorControls } from './ui/floor-controls.js';
 import { createDirectiveConsole } from './ui/directive-console.js';
 import { createFloorProgressStore } from './core/floor-progress-store.js';
@@ -453,6 +454,7 @@ function bindLifecycleEvents() {
 
 function initExtension() {
     if (window.STGalgameEngine) return;
+    setProxyBaseUrl(getSettings().proxyBaseUrl || '');
 
     runtime.tavernBridge = new TavernBridge({ getContext });
     runtime.stageRenderer = new StageRenderer({

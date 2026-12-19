@@ -4,6 +4,7 @@ import { escapeHtml, readBlobAsDataUrl } from '../../core/utils.js';
 import { openImageLightbox } from '../../ui/floor-controls.js';
 import { getRequestHeaders } from '../../core/st-context.js';
 import { Popup } from '../../../../../popup.js';
+import { getProxyBase, resolveProxyUrl } from '../../core/proxy-config.js';
 
 const DEFAULT_BG_STYLE_PRESETS = [
     { id: 'galgame', name: '日系 Galgame 场景', prompt: '视觉小说背景插画，无人物，空镜，精致日系动漫场景美术', custom: false },
@@ -92,7 +93,7 @@ export function createBgEditor({
             urlInput.addEventListener('input', (e) => {
                 row.url = e.target.value;
                 if (row.url.trim()) {
-                    thumb.src = row.url.trim();
+                    thumb.src = resolveProxyUrl(row.url.trim());
                     thumb.classList.add('is-zoomable');
                     thumb.title = '点击放大查看';
                 } else {
@@ -160,7 +161,7 @@ export function createBgEditor({
             delBtn.addEventListener('click', async () => {
                 const removedUrl = String(row.url || '').trim();
                 const cleanUrl = removedUrl.split('?')[0].split('#')[0];
-                const isPicFav = /^\/api\/plugins\/picture-proxy\/(wallhaven|safebooru|konachan|yandere)\/favorite\/([a-zA-Z0-9_-]+)/.exec(cleanUrl);
+                const isPicFav = /^(?:https?:\/\/[^/]+)?(?:\/api\/plugins\/(?:stge-proxy\/picture|picture-proxy)|\/picture)\/(wallhaven|safebooru|konachan|yandere)\/favorite\/([a-zA-Z0-9_-]+)/i.exec(cleanUrl);
                 const isLocalUserFile = isStgeUserFileUrl(cleanUrl);
                 if (!cleanUrl || (!isPicFav && !isLocalUserFile)) {
                     state.bgRows.splice(index, 1);
@@ -196,7 +197,7 @@ export function createBgEditor({
                 try {
                     if (isPicFav) {
                         const headers = getRequestHeaders();
-                        const resp = await fetch(`/api/plugins/picture-proxy/${isPicFav[1]}/favorite/${isPicFav[2]}`, { method: 'DELETE', headers });
+                        const resp = await fetch(`${getProxyBase('picture')}/${isPicFav[1]}/favorite/${isPicFav[2]}`, { method: 'DELETE', headers });
                         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                     } else if (isLocalUserFile && tavernBridge?.deleteUserFile) {
                         await tavernBridge.deleteUserFile(cleanUrl);
@@ -223,7 +224,7 @@ export function createBgEditor({
 
     async function cleanupUnusedStgeFile(fileUrl) {
         const cleanTarget = String(fileUrl || '').trim().split('?')[0].split('#')[0];
-        const picFavMatch = /^\/api\/plugins\/picture-proxy\/(wallhaven|safebooru|konachan|yandere)\/favorite\/([a-zA-Z0-9_-]+)/.exec(cleanTarget);
+        const picFavMatch = /^(?:https?:\/\/[^/]+)?(?:\/api\/plugins\/(?:stge-proxy\/picture|picture-proxy)|\/picture)\/(wallhaven|safebooru|konachan|yandere)\/favorite\/([a-zA-Z0-9_-]+)/i.exec(cleanTarget);
         if (!picFavMatch && (!isStgeUserFileUrl(cleanTarget) || !tavernBridge?.deleteUserFile)) return false;
 
         const norm = (u) => String(u || '').trim().split('?')[0].split('#')[0];
@@ -243,7 +244,7 @@ export function createBgEditor({
 
         if (picFavMatch) {
             const headers = getRequestHeaders();
-            return fetch(`/api/plugins/picture-proxy/${picFavMatch[1]}/favorite/${picFavMatch[2]}`, { method: 'DELETE', headers }).then(r => r.ok).catch(() => false);
+            return fetch(`${getProxyBase('picture')}/${picFavMatch[1]}/favorite/${picFavMatch[2]}`, { method: 'DELETE', headers }).then(r => r.ok).catch(() => false);
         }
         return tavernBridge.deleteUserFile(cleanTarget);
     }

@@ -4813,7 +4813,7 @@ dialog.stge-sub-modal::backdrop {
     position: fixed;
     top: 52px;
     right: 16px;
-    width: min(410px, calc(100vw - 28px));
+    width: min(430px, calc(100vw - 28px));
     height: min(78vh, 760px);
     z-index: 100005;
     display: flex;

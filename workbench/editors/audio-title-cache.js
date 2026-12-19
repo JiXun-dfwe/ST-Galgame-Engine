@@ -1,3 +1,4 @@
+import { getProxyBase } from '../../core/proxy-config.js';
 const sessionTitleStore = new Map();
 const pendingMetaFetches = new Map();
 const missedMetaKeys = new Set();
@@ -19,7 +20,7 @@ export function normalizeAudioUrlKey(url) {
     const raw = stripSameOriginUrl(url);
     if (!raw) return '';
     const noHash = raw.split('#')[0];
-    const base = /^\/api\/plugins\/audio-proxy\//i.test(noHash) ? noHash : noHash.split('?')[0];
+    const base = /^(?:https?:\/\/[^/]+)?(?:\/api\/plugins\/(?:stge-proxy\/audio|audio-proxy)|\/audio)\//i.test(noHash) ? noHash : noHash.split('?')[0];
     try { return decodeURIComponent(base); } catch { return base; }
 }
 
@@ -30,7 +31,7 @@ export function extractAudioFingerprint(url, meta = null) {
     }
     const norm = normalizeAudioUrlKey(url);
     if (!norm) return '';
-    let m = norm.match(/\/api\/plugins\/audio-proxy\/(netease|sfx|freesound)\/(?:stream|favorite|favorites|file|play)\/([^/?#.]+)/i);
+    let m = norm.match(/(?:\/api\/plugins\/(?:stge-proxy\/audio|audio-proxy)|\/audio)\/(netease|sfx|freesound)\/(?:stream|favorite|favorites|file|play)\/([^/?#.]+)/i);
     if (m) {
         const prov = m[1].toLowerCase() === 'netease' ? 'netease' : 'freesound';
         const id = m[2].replace(/[^\d]/g, '');
@@ -99,7 +100,7 @@ export function fetchAudioFavoriteMeta(urls, meta = null, onResolved = null) {
         return;
     }
     const route = prov === 'netease' ? 'netease' : 'sfx';
-    const promise = fetch(`/api/plugins/audio-proxy/${route}/favorite/${id}/meta`)
+    const promise = fetch(`${getProxyBase('audio')}/${route}/favorite/${id}/meta`)
         .then(r => (r.ok ? r.json() : null))
         .then(data => {
             if (data?.ok && data.name) {
