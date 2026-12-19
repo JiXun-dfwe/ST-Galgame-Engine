@@ -22,6 +22,7 @@ export function applyStgePatchToSettings(settings, patch) {
     let directivesUpserted = 0;
     let togglesUpdated = 0;
     let templatesUpdated = 0;
+    let cssUpdated = false;
 
     if (patch.bgRenames && typeof patch.bgRenames === 'object' && target.bgMappings && typeof target.bgMappings === 'object') {
         for (const [oldTag, newTag] of Object.entries(patch.bgRenames)) {
@@ -142,8 +143,15 @@ export function applyStgePatchToSettings(settings, patch) {
         }
     }
 
-    const changed = (bgAdded + bgRenamed + audioAdded + audioRenamed + directivesUpserted + togglesUpdated + templatesUpdated) > 0;
-    return { changed, scope, bgAdded, bgRenamed, audioAdded, audioRenamed, directivesUpserted, togglesUpdated, templatesUpdated };
+    if (typeof patch.customCss === 'string') {
+        if (target.agentCustomCss !== patch.customCss) {
+            target.agentCustomCss = patch.customCss;
+            cssUpdated = true;
+        }
+    }
+
+    const changed = (bgAdded + bgRenamed + audioAdded + audioRenamed + directivesUpserted + togglesUpdated + templatesUpdated) > 0 || cssUpdated;
+    return { changed, scope, bgAdded, bgRenamed, audioAdded, audioRenamed, directivesUpserted, togglesUpdated, templatesUpdated, cssUpdated };
 }
 
 let _eventSource = null;
@@ -178,6 +186,7 @@ async function handleIncomingPatches(patches) {
             if (summary.directivesUpserted) parts.push(`自定义指令+${summary.directivesUpserted}`);
             if (summary.togglesUpdated) parts.push(`开关+${summary.togglesUpdated}`);
             if (summary.templatesUpdated) parts.push(`模板+${summary.templatesUpdated}`);
+            if (summary.cssUpdated) { applyAgentCustomCss(s); parts.push('主题样式已更新'); }
             const label = patch.note || `热同步 (${summary.scope})`;
             window.toastr?.success(`${label}：${parts.join('，')}`, 'ST Galgame Engine');
         }
@@ -222,4 +231,20 @@ export function startProxyHotSync(opts) {
 
 export function restartProxyHotSync() {
     if (_opts) startProxyHotSync(_opts);
+}
+
+export function applyAgentCustomCss(settings) {
+    if (typeof document === 'undefined') return;
+    const css = String(settings?.agentCustomCss || '').trim();
+    let el = document.getElementById('stge-agent-custom-css');
+    if (!css) {
+        if (el) el.remove();
+        return;
+    }
+    if (!el) {
+        el = document.createElement('style');
+        el.id = 'stge-agent-custom-css';
+        document.head.appendChild(el);
+    }
+    if (el.textContent !== css) el.textContent = css;
 }

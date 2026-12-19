@@ -53,6 +53,7 @@ test('core/proxy-sync', async (t) => {
             bgRenames: { '教室': '教室, 黄昏教室, classroom, classroom_sunset' },
             audioRenames: { bgm: { '日常': '日常, daily' } },
             promptTemplates: { audioRuleTemplate: 'custom audio rule' },
+            customCss: '.stge-dialogue-box { border-radius: 16px; }',
         });
         assert.equal(res.changed, true);
         assert.equal(res.bgRenamed, 1);
@@ -63,5 +64,7 @@ test('core/proxy-sync', async (t) => {
         assert.equal(settings.audioPools.bgm['日常'], undefined);
         assert.deepEqual(settings.audioPools.bgm['日常, daily'], ['/bgm/2.mp3', '/bgm/1.mp3']);
         assert.equal(settings.audioRuleTemplate, 'custom audio rule');
+        assert.equal(res.cssUpdated, true);
+        assert.equal(settings.agentCustomCss, '.stge-dialogue-box { border-radius: 16px; }');
     });
 });
