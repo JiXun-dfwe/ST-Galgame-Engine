@@ -756,60 +756,8 @@ export function isAudioTagInPool(settings, ctx, cueTypeOrChannel, tag, { scopeOv
     return Array.isArray(raw) ? raw.length > 0 : Boolean(raw);
 }
 
-export function mergeLegacyScopedVoiceBindings(settings) {
-    if (!settings || typeof settings !== 'object') return false;
-    const scopedConfigs = settings.scopedConfigs;
-    if (!scopedConfigs || typeof scopedConfigs !== 'object') return false;
-    settings.tts = settings.tts || {};
-    const globalMap = (settings.tts.voiceBindings && typeof settings.tts.voiceBindings === 'object') ? settings.tts.voiceBindings : {};
-    settings.tts.voiceBindings = globalMap;
-    const lowerExists = new Set(Object.keys(globalMap).map(k => k.trim().toLowerCase()).filter(Boolean));
-    let changed = false;
-    for (const [scopeKey, sc] of Object.entries(scopedConfigs)) {
-        if (!sc || typeof sc !== 'object' || sc.voiceBindings === undefined) continue;
-        const legacy = sc.voiceBindings;
-        if (legacy && typeof legacy === 'object') {
-            for (const [speaker, cfg] of Object.entries(legacy)) {
-                const clean = String(speaker || '').trim();
-                if (!clean || !cfg || typeof cfg !== 'object') continue;
-                const low = clean.toLowerCase();
-                if (!lowerExists.has(low)) {
-                    globalMap[clean] = structuredClone(cfg);
-                    lowerExists.add(low);
-                }
-            }
-        }
-        delete sc.voiceBindings;
-        changed = true;
-        const hasOther = Object.keys(sc).some(k => !['label', 'type'].includes(k) && sc[k] !== undefined);
-        if (!hasOther) delete scopedConfigs[scopeKey];
-    }
-    return changed;
-}
-
-export function getScopedVoiceBindings(settings, _ctx) {
-    const globalMap = settings?.tts?.voiceBindings || {};
-    const scopedConfigs = settings?.scopedConfigs;
-    if (!scopedConfigs || typeof scopedConfigs !== 'object') return globalMap;
-    let hasLegacy = false;
-    for (const sc of Object.values(scopedConfigs)) {
-        if (sc && sc.voiceBindings && typeof sc.voiceBindings === 'object' && Object.keys(sc.voiceBindings).length) {
-            hasLegacy = true; break;
-        }
-    }
-    if (!hasLegacy) return globalMap;
-    const merged = { ...globalMap };
-    const lowerExists = new Set(Object.keys(merged).map(k => k.trim().toLowerCase()).filter(Boolean));
-    for (const sc of Object.values(scopedConfigs)) {
-        if (!sc?.voiceBindings || typeof sc.voiceBindings !== 'object') continue;
-        for (const [speaker, cfg] of Object.entries(sc.voiceBindings)) {
-            const clean = String(speaker || '').trim();
-            if (!clean || lowerExists.has(clean.toLowerCase())) continue;
-            merged[clean] = cfg;
-            lowerExists.add(clean.toLowerCase());
-        }
-    }
-    return merged;
+export function getScopedVoiceBindings(settings) {
+    return settings?.tts?.voiceBindings || {};
 }
 
 export function getScopedCgAlbum(settings, ctx) {

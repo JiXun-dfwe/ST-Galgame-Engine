@@ -1,4 +1,3 @@
-import { mergeLegacyScopedVoiceBindings } from '../../core/constants.js';
 import { createTtsAudioClipper } from './tts-audio-clipper.js';
 
 export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
@@ -645,9 +644,6 @@ export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
 
     function loadRows(modal) {
         const s = getSettings();
-        if (mergeLegacyScopedVoiceBindings(s)) {
-            saveSettings();
-        }
         const bindingsSource = s.tts?.voiceBindings || {};
         ttsRows = Object.entries(bindingsSource).map(([speaker, cfg]) => ({
             speaker,

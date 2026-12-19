@@ -5,12 +5,6 @@ import { removeBackground } from '../bg-remover.js';
 import { escHtml, openImageLightbox } from '../../ui/floor-controls.js';
 import { Popup } from '../../../../../popup.js';
 
-const LEGACY_EXPR_ID_TO_ZH = Object.freeze({
-    neutral: '平静', joy: '开心', embarrassment: '害羞', surprise: '惊讶',
-    anger: '生气', sadness: '悲伤', love: '爱慕', fear: '害怕',
-    confusion: '困惑', amusement: '愉悦', nervousness: '紧张', pride: '自豪',
-});
-
 export function createExprAndResults({
     getSettings,
     saveSettings,
@@ -31,11 +25,9 @@ function getAllWorkbenchExpressions() {
     const nameOverrides = s.expressionNameOverrides || {};
     return [
         ...WORKBENCH_CORE_EXPRESSIONS.map(e => {
-            const legacyKey = Object.keys(LEGACY_EXPR_ID_TO_ZH).find(k => LEGACY_EXPR_ID_TO_ZH[k] === e.id);
             const displayName = nameOverrides[e.id] || e.id;
-            const hasPromptOverride = Object.prototype.hasOwnProperty.call(overrides, e.id)
-                || (legacyKey && Object.prototype.hasOwnProperty.call(overrides, legacyKey));
-            const promptVal = overrides[e.id] ?? (legacyKey ? overrides[legacyKey] : undefined) ?? e.prompt;
+            const hasPromptOverride = Object.prototype.hasOwnProperty.call(overrides, e.id);
+            const promptVal = overrides[e.id] ?? e.prompt;
             const hasNameOverride = Object.prototype.hasOwnProperty.call(nameOverrides, e.id);
             return {
                 ...e,
@@ -70,9 +62,8 @@ function renderWorkbenchExprChecklist(modal, preserveChecked = true, forceCheckI
         ? s.selectedWorkbenchExpressions
         : ['平静', '开心', '害羞', '惊讶', '生气', '悲伤'];
     const normalizeSavedId = (val) => {
-        const mapped = LEGACY_EXPR_ID_TO_ZH[val] || val;
-        const coreMatch = all.find(e => !e.custom && e.baseKey === mapped);
-        return coreMatch ? coreMatch.id : mapped;
+        const coreMatch = all.find(e => !e.custom && e.baseKey === val);
+        return coreMatch ? coreMatch.id : val;
     };
     const prevChecked = (preserveChecked && hasDomInputs)
         ? new Set([...checklist.querySelectorAll('input:checked')].map(i => (renameMap && renameMap[i.value]) || i.value))
