@@ -31,6 +31,7 @@ import { CgOrchestrator } from './workbench/cg-orchestrator.js';
 import { createSpriteWorkbench } from './workbench/sprite-workbench.js';
 import { createPictureSearchDrawer } from './workbench/picture-search-drawer.js';
 import { setProxyBaseUrl } from './core/proxy-config.js';
+import { startProxyHotSync, applyStgePatchToSettings } from './core/proxy-sync.js';
 import { createFloorControls } from './ui/floor-controls.js';
 import { createDirectiveConsole } from './ui/directive-console.js';
 import { createFloorProgressStore } from './core/floor-progress-store.js';
@@ -854,9 +855,25 @@ function initExtension() {
         enterDebugMode: (prefill) => runtime.directiveConsole?.enterDebugMode(prefill),
         exitDebugMode: (opts) => runtime.directiveConsole?.exitDebugMode(opts),
         openDirectives: () => runtime.spriteWorkbench?.openWorkbench('directives'),
+        applyStgePatch: (patch) => {
+            const res = applyStgePatchToSettings(getSettings(), patch);
+            if (res.changed) saveSettings();
+            return res;
+        },
         runtime,
     };
 
+    startProxyHotSync({
+        getSettings,
+        saveSettings,
+        onApplied: () => {
+            const modal = document.getElementById('stge-workbench-modal');
+            if (modal && !modal.classList.contains('is-hidden')) {
+                runtime.resourceEditors?.load?.(modal);
+                runtime.stageManager?.refresh?.(modal);
+            }
+        },
+    });
     syncSingleFloorView();
     console.info('[ST-Galgame-Engine] Native Waifu-Mode Enhancer initialized.');
 }

@@ -6,6 +6,7 @@ import {
 } from './editors/picture-search.js';
 import { escapeHtml, readBlobAsDataUrl } from '../core/utils.js';
 import { getProxyBase, getProxyRoot, setProxyBaseUrl, resolveProxyUrl } from '../core/proxy-config.js';
+import { restartProxyHotSync } from '../core/proxy-sync.js';
 import { getRequestHeaders } from '../core/st-context.js';
 import { openImageLightbox } from '../ui/floor-controls.js';
 
@@ -437,10 +438,10 @@ export function createPictureSearchDrawer({ getSettings, saveSettings, runtime }
             <div class="stge-pic-drawer-bar">
                 <div class="stge-pic-bar-row">
                     <select class="text_pole stge-pic-ctrl" id="stge-pic-provider" title="图源">
+                        <option value="wallhaven">Wallhaven</option>
                         <option value="safebooru" selected>Safebooru</option>
                         <option value="konachan">Konachan</option>
                         <option value="yandere">Yande.re</option>
-                        <option value="wallhaven">Wallhaven</option>
                         <option value="pixiv">Pixiv</option>
                     </select>
                     <input type="text" class="text_pole stge-pic-query" id="stge-pic-query" placeholder="英文标签(空格分隔)，如 school_uniform silver_hair..." />
@@ -497,6 +498,7 @@ export function createPictureSearchDrawer({ getSettings, saveSettings, runtime }
             if (s) s.proxyBaseUrl = val;
             setProxyBaseUrl(val);
             saveSettings?.();
+            restartProxyHotSync();
             window.toastr?.success(val ? `已切换至独立代理：${val}` : '已恢复默认酒馆插件代理', 'ST Galgame Engine');
         });
         drawerEl.querySelector('#stge-pic-proxy-open')?.addEventListener('click', () => {
