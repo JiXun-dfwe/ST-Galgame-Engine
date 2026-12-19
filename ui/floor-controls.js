@@ -190,10 +190,7 @@ function syncAllTtsButtons() {
     document.querySelectorAll('#stge-log-modal .stge-log-voice[data-tts-key]').forEach((btnEl) => {
         const key = btnEl.dataset.ttsKey || '';
         if (!key) return;
-        let state = 'idle';
-        if (runtime.ttsRouter?.currentPlayingKey === key) state = 'playing';
-        else if (runtime.ttsRouter?.loadingKeys?.has(key)) state = 'loading';
-        else if (runtime.ttsRouter?.readyKeys?.has(key) || Boolean(getSettings()?.tts?.savedAudioMap?.[key])) state = 'cached';
+        const state = runtime.ttsRouter?.getKeyState?.(key) || 'idle';
         applyTtsHornVisualState(btnEl, state);
     });
 }
@@ -239,9 +236,11 @@ function injectMessageButtons(mesEl, messageIndex) {
         ttsBtn.className = 'mes_button stge-mes-btn stge-tts-btn stge-tts-horn fa-solid fa-bullhorn';
         ttsBtn.title = TTS_STATE_TITLES.idle;
         ttsBtn.dataset.stgeAction = 'tts_replay';
+        ttsBtn.dataset.ttsState = 'idle';
     } else {
         ttsBtn.classList.add('mes_button', 'stge-mes-btn', 'stge-tts-btn', 'stge-tts-horn', 'fa-solid', 'fa-bullhorn');
         ttsBtn.dataset.stgeAction = 'tts_replay';
+        if (!ttsBtn.dataset.ttsState) ttsBtn.dataset.ttsState = 'idle';
     }
     if (ttsBtn.dataset.stgeHijacked !== '1') {
         ttsBtn.dataset.stgeHijacked = '1';

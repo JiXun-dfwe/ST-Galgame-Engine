@@ -3235,18 +3235,22 @@ body.stge-enabled .stge-overlay-layer.is-active {
     justify-content: center;
     width: 1.25em;
     flex-shrink: 0;
-    transition: color 0.16s ease, opacity 0.16s ease;
+    opacity: 0.42;
+    transition: color 0.16s ease, opacity 0.16s ease, filter 0.16s ease;
 }
 .stge-tts-horn[data-tts-state=idle] {
-    opacity: 0.58;
+    opacity: 0.42;
 }
 .stge-tts-horn[data-tts-state=idle]:hover {
-    opacity: 1;
+    opacity: 0.85;
 }
 .stge-tts-horn[data-tts-state=cached],
 .stge-tts-horn[data-tts-state=playing] {
     opacity: 1 !important;
-    color: var(--SmartThemeQuoteColor, #e2b058) !important;
+    color: #ffffff !important;
+}
+.stge-tts-horn[data-tts-state=playing] {
+    filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.55));
 }
 .stge-tts-horn[data-tts-state=loading] {
     opacity: 0.62 !important;

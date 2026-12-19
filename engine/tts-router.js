@@ -61,15 +61,18 @@ export class TtsRouter {
         return /[\p{L}\p{N}]/u.test(s);
     }
 
-    getCueState(cue) {
-        if (!this._hasSpeakableText(cue?.text)) return 'idle';
-        const key = this.getCacheKey(cue);
+    getKeyState(key) {
         if (!key) return 'idle';
         if (this.currentPlayingKey === key) return 'playing';
         if (this.loadingKeys.has(key)) return 'loading';
         const settings = this.getSettings?.() || {};
         if (this.readyKeys.has(key) || Boolean(settings.tts?.savedAudioMap?.[key])) return 'cached';
         return 'idle';
+    }
+
+    getCueState(cue) {
+        if (!this._hasSpeakableText(cue?.text)) return 'idle';
+        return this.getKeyState(this.getCacheKey(cue));
     }
 
     getBinding(speaker) {
