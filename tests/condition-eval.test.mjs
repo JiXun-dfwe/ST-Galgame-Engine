@@ -54,6 +54,30 @@ Alice：这下糟了。
         assert.equal(evaluateCondition('local:empty', resolve), false);
     });
 
+    it('expands inline 1-arg @roll inside @if while keeping 2-arg @roll as a statement with once=false', () => {
+        const script = `<vn_script>
+@if(@roll(1d100) > 0)
+Alice：触发了。
+@endif
+@roll(1d100, local:rare_roll, once=false)
+</vn_script>`;
+        const { cues, errors } = parseScriptWithErrors(script, { seedPrefix: 'test_seed' });
+        assert.equal(errors.length, 0, JSON.stringify(errors));
+        assert.equal(cues[0].type, CUE_TYPE.IF);
+        assert.match(cues[0].expr, /^\d+\s*>\s*0$/);
+        assert.equal(evaluateCondition(cues[0].expr), true);
+        assert.equal(cues[3].type, CUE_TYPE.ROLL);
+        assert.equal(cues[3].varPath, 'local:rare_roll');
+        assert.equal(cues[3].once, false);
+    });
+
+    it('keeps inline @roll deterministic when once=true (default)', () => {
+        const s = '<vn_script>\n@if(@roll(1d1000) == 1)\n@endif\n</vn_script>';
+        const a = parseScriptWithErrors(s, { seedPrefix: 'same_floor' }).cues[0].expr;
+        const b = parseScriptWithErrors(s, { seedPrefix: 'same_floor' }).cues[0].expr;
+        assert.equal(a, b);
+    });
+
     it('rolls deterministic dice expressions accurately', () => {
         const seq = [0.0, 0.99];
         let idx = 0;

@@ -994,11 +994,13 @@ export class DialoguePlayer {
             case CUE_TYPE.ROLL: {
                 const rolled = rollDiceExpression(cue.expr || '1d100');
                 if (cue.varPath) {
+                    const isOnce = cue.once !== false;
                     await this.tavernBridge?.applyVariableMutation?.({
                         path: cue.varPath,
                         op: 'assign',
                         value: rolled.total,
-                        once: true,
+                        once: isOnce,
+                        force: !isOnce,
                         cueKey: `roll:${cue.expr}:${cue.varPath}`,
                     }, mesId);
                 }

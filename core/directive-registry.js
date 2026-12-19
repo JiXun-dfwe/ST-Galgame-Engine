@@ -708,14 +708,15 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['条件隐藏'],
         example: '@hide_if(3, 好感度 < 20)',
     }),
-    reg('roll', 'flow', '在前端执行确定性真随机掷骰（如 1d20、2d6+3、d100），并将结果写入指定变量（支持楼层/MVU、local:、global:）。', {
+    reg('roll', 'flow', '前端掷骰（如 1d20、2d6+3、d100）。单参数可内联嵌套（如 @if(@roll(1d100) > 50) 或台词中）；双参数写入指定变量；加 once=false 可在每次回溯/重放时重新掷骰。', {
         params: [
             p('骰子表达式', '如 1d20、2d6+3、d100', { required: true }),
-            p('目标变量', '写入结果的变量路径，如 local:dice 或 骰点', { required: true }),
+            p('目标变量', '可选，写入结果的变量路径（省略则原地返回数字供嵌套）', { required: false }),
+            p('once', '可选，默认 true（同楼层固定）；填 once=false 则每次回溯/重放重新掷骰', { required: false }),
         ],
         promptMode: 'toggle',
         aliases: ['掷骰', '骰子'],
-        example: '@roll(1d20, local:dice)',
+        example: '@roll(1d20, local:dice, once=false)',
     }),
 ]);
 

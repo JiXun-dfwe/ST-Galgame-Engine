@@ -26,6 +26,7 @@ import {
     getAutoResetMeta,
 } from './constants.js';
 import { normalizeCustomDirectiveDef } from './directive-registry.js';
+import { rollDiceExpression } from './condition-eval.js';
 
 const _AT_ALL_SET = new Set(AT_DIRECTIVE_NAMES.map(n => n.toLowerCase()));
 const _AT_INLINE_PATTERN = AT_DIRECTIVE_NAMES.filter(n => n !== 'endbranch' && n !== 'else' && n !== 'endif').join('|');
@@ -124,6 +125,45 @@ export function resolveRandDirectives(text, seedPrefix = 'default', depth = 0) {
             out += _deterministicPick(options, `${seedPrefix}:d${depth}:i${idx}`);
         } else {
             out += sp.rawTag;
+        }
+        last = sp.end;
+    }
+    out += str.slice(last);
+    return out;
+}
+
+
+const _ROLL_SET = new Set(['roll']);
+
+function _createSeededRng(seedStr) {
+    let state = _hashSeed(seedStr) || 1;
+    return () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 0x100000000;
+    };
+}
+
+export function resolveInlineRollDirectives(text, seedPrefix = 'default') {
+    const str = String(text ?? '');
+    if (!str.includes('@roll')) return str;
+    const spans = scanAtDirectiveCalls(str, { allowedNames: _ROLL_SET, allowBare: false });
+    if (spans.length === 0) return str;
+
+    let out = '';
+    let last = 0;
+    for (let idx = 0; idx < spans.length; idx++) {
+        const sp = spans[idx];
+        out += str.slice(last, sp.start);
+        const { positional = [], named = {} } = parseDirectiveArgs(sp.rawInner); const args = positional;
+        const varPath = stripOuterQuotes(String(named.var || named.to || args[1] || '')).trim();
+        if (varPath) {
+            out += sp.rawTag;
+        } else {
+            const expr = stripOuterQuotes(String(named.expr || named.dice || args[0] || '1d100')).trim();
+            const rawOnce = named.once;
+            const once = rawOnce === undefined ? true : !/^(false|0|no|off)$/i.test(String(rawOnce).trim());
+            const rng = once ? _createSeededRng(`${seedPrefix}:roll:${idx}`) : Math.random;
+            out += String(rollDiceExpression(expr, rng).total);
         }
         last = sp.end;
     }
@@ -534,7 +574,9 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
     if (cmd === 'roll' && rawInner) {
         const expr = stripOuterQuotes(String(named.expr || named.dice || args[0] || '1d100')).trim();
         const varPath = stripOuterQuotes(String(named.var || named.to || args[1] || '')).trim();
-        return { type: CUE_TYPE.ROLL, expr, varPath, blocking: false };
+        const rawOnce = named.once;
+        const once = rawOnce === undefined ? true : !/^(false|0|no|off)$/i.test(String(rawOnce).trim());
+        return { type: CUE_TYPE.ROLL, expr, varPath, once, blocking: false };
     }
 
     if (cmd === 'choice_tamper' && rawInner) {
@@ -1098,7 +1140,7 @@ export function parseScriptWithErrors(rawText, options = {}) {
         .map((line, idx) => {
             const lineSeed = `${seedPrefix}:L${idx}`;
             const expanded = expandCustomDirectives(line, customDirectives, lineSeed);
-            return resolveRandDirectives(expanded, lineSeed);
+            return resolveInlineRollDirectives(resolveRandDirectives(expanded, lineSeed), lineSeed);
         })
         .join('\n');
 
@@ -1205,7 +1247,7 @@ export class StreamingCueScanner {
         for (let i = this.processedLines; i < safeLineCount; i++) {
             const lineSeed = `${this.options.seedPrefix || 'stream'}:L${i}`;
             const expanded = expandCustomDirectives(rawLines[i], this.options.customDirectives || [], lineSeed);
-            const resolved = resolveRandDirectives(expanded, lineSeed);
+            const resolved = resolveInlineRollDirectives(resolveRandDirectives(expanded, lineSeed), lineSeed);
             for (const subLine of resolved.split('\n')) {
                 this.coalescer.pushRawLine(subLine, logicalLines);
             }
