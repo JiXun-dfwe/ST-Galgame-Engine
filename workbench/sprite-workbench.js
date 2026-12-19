@@ -373,7 +373,7 @@ function wireWorkbenchEvents(modal) {
                 const pr = await fetch(`/api/plugins/pixiv-proxy/illust/${encodeURIComponent(pixivId)}/pages`);
                 const pd = await pr.json().catch(() => null);
                 const first = Array.isArray(pd?.pages) ? pd.pages[0] : null;
-                const rawUrl = first?.urls?.original || first?.urls?.regular || first?.urls?.small || '';
+                const rawUrl = first?.original || first?.regular || first?.small || first?.urls?.original || first?.urls?.regular || first?.urls?.small || '';
                 if (rawUrl) targetUrl = `/api/plugins/pixiv-proxy/img?url=${encodeURIComponent(rawUrl)}`;
             }
             const resp = await fetch(targetUrl);

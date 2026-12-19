@@ -172,7 +172,7 @@ export async function resolvePictureFullUrl(item) {
         const resp = await fetch(`${PIXIV_API_BASE}/illust/${encodeURIComponent(id)}/pages`);
         const data = await resp.json().catch(() => null);
         const first = Array.isArray(data?.pages) ? data.pages[0] : null;
-        const rawUrl = first?.urls?.original || first?.urls?.regular || first?.urls?.small || '';
+        const rawUrl = first?.original || first?.regular || first?.small || first?.urls?.original || first?.urls?.regular || first?.urls?.small || '';
         if (rawUrl) {
             const proxied = pixivProxyImg(rawUrl);
             pixivFullUrlCache.set(id, proxied);
