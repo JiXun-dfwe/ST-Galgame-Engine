@@ -4778,6 +4778,104 @@ dialog.stge-sub-modal::backdrop {
     margin: 0 !important;
     box-sizing: border-box !important;
 }
+.stge-sprite-pic-select {
+    width: auto !important;
+    min-width: 102px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 0 6px !important;
+    font-size: 12px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+}
+.stge-sprite-pic-query {
+    width: 210px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 2px 8px !important;
+    font-size: 12px !important;
+    line-height: 20px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+}
+.stge-sprite-pic-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    margin: 0 2px;
+}
+.stge-sprite-search-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.stge-sprite-search-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 10px;
+}
+.stge-sprite-search-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 6px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12));
+    background: rgba(0, 0, 0, 0.22);
+}
+.stge-sprite-search-thumb {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    object-position: center top;
+    border-radius: 4px;
+    cursor: zoom-in;
+    background: #111;
+}
+.stge-sprite-search-meta {
+    font-size: 11px;
+    opacity: 0.78;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.stge-sprite-search-actions {
+    display: flex;
+    gap: 4px;
+}
+.stge-sprite-search-actions .menu_button {
+    flex: 1;
+    width: auto !important;
+    height: 26px;
+    min-height: 26px;
+    padding: 0 5px !important;
+    margin: 0 !important;
+    font-size: 11px !important;
+    white-space: nowrap;
+}
+.stge-sprite-search-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 4px 0 2px;
+}
+.stge-sprite-search-pager .menu_button {
+    width: auto !important;
+    height: 26px;
+    min-height: 26px;
+    padding: 0 10px !important;
+    margin: 0 !important;
+    font-size: 12px !important;
+}
+.stge-sprite-search-page-info {
+    font-size: 12px;
+    opacity: 0.82;
+}
 .stge-result-card.is-selected,
 .stge-lib-card.is-selected {
     border-color: var(--SmartThemeQuoteColor, #7eb8ff);

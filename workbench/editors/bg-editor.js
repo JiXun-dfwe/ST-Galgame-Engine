@@ -4,6 +4,7 @@ import { escapeHtml, readBlobAsDataUrl } from '../../core/utils.js';
 import { openImageLightbox } from '../../ui/floor-controls.js';
 import { getRequestHeaders } from '../../core/st-context.js';
 import { Popup } from '../../../../../popup.js';
+import { searchPictures, normalizePictureProvider } from './picture-search.js';
 
 const DEFAULT_BG_STYLE_PRESETS = [
     { id: 'galgame', name: '日系 Galgame 场景', prompt: '视觉小说背景插画，无人物，空镜，精致日系动漫场景美术', custom: false },
@@ -997,28 +998,24 @@ export function createBgEditor({
             if (!picSearchInput || !picResultsEl) return;
             const q = picSearchInput.value.trim();
             if (!q) { window.toastr?.info('请输入英文场景关键词', 'ST Galgame Engine'); return; }
-            const rawProv = picProviderSel?.value || 'wallhaven';
-            const provider = ['wallhaven', 'safebooru', 'konachan', 'yandere'].includes(rawProv) ? rawProv : 'wallhaven';
+            const provider = normalizePictureProvider(picProviderSel?.value, 'wallhaven');
             const apiBase = `/api/plugins/picture-proxy/${provider}`;
             const page = Math.max(1, Number(targetPage) || 1);
-            const params = new URLSearchParams({
-                q, page: String(page),
-                emptyOnly: picEmptyChk?.checked === false ? '0' : '1',
-            });
-            if (provider === 'wallhaven') {
-                params.set('categories', picCatSel?.value || '010');
-                params.set('ratios', picRatioSel?.value || '16x9,16x10');
-                params.set('sorting', picSortSel?.value || 'favorites');
-            }
             picResultsEl.innerHTML = '<div class="stge-empty">搜索中...</div>';
             try {
-                const resp = await fetch(`${apiBase}/search?${params.toString()}`);
-                const data = await resp.json().catch(() => null);
-                if (!resp.ok || !data?.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
-                const items = Array.isArray(data.results) ? data.results : [];
-                const curPage = Math.max(1, Number(data.page || page));
-                const lastPage = Math.max(curPage, Number(data.lastPage || curPage));
-                const total = Number(data.total || 0);
+                const data = await searchPictures({
+                    provider,
+                    q,
+                    page,
+                    emptyOnly: picEmptyChk?.checked !== false,
+                    categories: provider === 'wallhaven' ? (picCatSel?.value || '010') : undefined,
+                    ratios: provider === 'wallhaven' ? (picRatioSel?.value || '16x9,16x10') : undefined,
+                    sorting: provider === 'wallhaven' ? (picSortSel?.value || 'favorites') : undefined,
+                });
+                const items = data.results;
+                const curPage = data.page;
+                const lastPage = data.lastPage;
+                const total = data.total;
                 if (!items.length) {
                     picResultsEl.innerHTML = '<div class="stge-empty">未找到匹配的横屏空镜，可尝试更换英文关键词或取消「只看空镜」</div>';
                     return;
@@ -1029,15 +1026,14 @@ export function createBgEditor({
                 for (const item of items) {
                     const card = document.createElement('div');
                     card.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:6px;border:1px solid var(--SmartThemeBorderColor,rgba(255,255,255,0.12));background:rgba(0,0,0,0.18);';
-                    const resolvedThumb = `${item.proxyThumbUrl}?url=${encodeURIComponent(item.thumbUrl || '')}`;
-                    const resolvedStream = `${item.streamUrl}?url=${encodeURIComponent(item.imageUrl || '')}&ext=${encodeURIComponent(item.ext || 'jpg')}`;
+                    const { resolvedThumb, resolvedStream } = item;
                     const targetTag = (picTagInput?.value || '').trim() || q.replace(/\s+/g, '_');
 
                     const img = document.createElement('img');
                     img.src = resolvedThumb; img.alt = item.id; img.loading = 'lazy';
                     img.style.cssText = 'width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:4px;cursor:zoom-in;background:#111;';
                     img.title = '点击查看大图';
-                    const provLabel = { wallhaven: 'Wallhaven', safebooru: 'Safebooru', konachan: 'Konachan', yandere: 'Yande.re' }[provider] || provider;
+                    const provLabel = data.providerLabel;
                     img.addEventListener('click', () => openImageLightbox(resolvedStream, `${provLabel} #${item.id} (${item.resolution})`));
 
                     const metaDiv = document.createElement('div');

@@ -255,24 +255,30 @@ export function createSpriteLibrary({
     }
 
     function setSpriteBottomView(modal, view) {
-        const nextView = view === 'library' ? 'library' : 'preview';
+        const nextView = view === 'library' ? 'library' : (view === 'search' ? 'search' : 'preview');
         state.activeView = nextView;
         modal.querySelector('#stge-wb-view-preview')?.classList.toggle('is-active', nextView === 'preview');
         modal.querySelector('#stge-wb-view-library')?.classList.toggle('is-active', nextView === 'library');
+        modal.querySelector('#stge-wb-view-search')?.classList.toggle('is-active', nextView === 'search');
         const previewTools = modal.querySelector('#stge-wb-preview-tools');
         const libraryTools = modal.querySelector('#stge-wb-library-tools');
+        const searchTools = modal.querySelector('#stge-wb-search-tools');
         const resultsGrid = modal.querySelector('#stge-wb-results-grid');
         const libraryGrid = modal.querySelector('#stge-wb-library-grid');
+        const searchGrid = modal.querySelector('#stge-wb-search-grid');
         if (previewTools) previewTools.style.display = nextView === 'preview' ? '' : 'none';
         if (libraryTools) libraryTools.style.display = nextView === 'library' ? '' : 'none';
+        if (searchTools) searchTools.style.display = nextView === 'search' ? '' : 'none';
         if (resultsGrid) resultsGrid.style.display = nextView === 'preview' ? '' : 'none';
         if (libraryGrid) libraryGrid.style.display = nextView === 'library' ? '' : 'none';
+        if (searchGrid) searchGrid.style.display = nextView === 'search' ? '' : 'none';
         if (nextView === 'library') refreshSpriteLibrary(modal, { force: true });
     }
 
     function bindSpriteLibraryEvents(modal) {
         modal.querySelector('#stge-wb-view-preview')?.addEventListener('click', () => setSpriteBottomView(modal, 'preview'));
         modal.querySelector('#stge-wb-view-library')?.addEventListener('click', () => setSpriteBottomView(modal, 'library'));
+        modal.querySelector('#stge-wb-view-search')?.addEventListener('click', () => setSpriteBottomView(modal, 'search'));
         modal.querySelector('#stge-wb-lib-search')?.addEventListener('input', () => renderLibraryGrid(modal));
         modal.querySelector('#stge-wb-lib-refresh')?.addEventListener('click', () => refreshSpriteLibrary(modal, { force: true }));
         modal.querySelector('#stge-wb-lib-multiselect')?.addEventListener('click', () => {

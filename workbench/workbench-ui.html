@@ -171,6 +171,7 @@
                         <div class="stge-sprite-view-tabs">
                             <button type="button" class="menu_button stge-sprite-view-btn is-active" id="stge-wb-view-preview" data-sprite-view="preview"><i class="fa-solid fa-wand-magic-sparkles"></i> 差分预览 <span id="stge-wb-preview-count">(0)</span></button>
                             <button type="button" class="menu_button stge-sprite-view-btn" id="stge-wb-view-library" data-sprite-view="library"><i class="fa-solid fa-folder-open"></i> 立绘管理 <span id="stge-wb-library-count"></span></button>
+                            <button type="button" class="menu_button stge-sprite-view-btn" id="stge-wb-view-search" data-sprite-view="search"><i class="fa-solid fa-magnifying-glass"></i> 在线搜图 <span id="stge-wb-search-count"></span></button>
                         </div>
                         <div id="stge-wb-preview-tools" class="stge-sprite-bottom-tools">
                             <button type="button" class="menu_button" id="stge-wb-clear-results" title="清空当前差分预览列表"><i class="fa-solid fa-trash-can"></i> 清空预览</button>
@@ -191,12 +192,28 @@
                             <button type="button" class="menu_button" id="stge-wb-lib-send-selected" style="display:none;" title="将选中立绘送到差分预览进行二次改图"><i class="fa-solid fa-share-from-square"></i> 送去预览</button>
                             <button type="button" class="menu_button" id="stge-wb-lib-delete-selected" style="display:none;" title="批量删除选中的磁盘立绘"><i class="fa-solid fa-trash-can"></i> 批量删除</button>
                         </div>
+                        <div id="stge-wb-search-tools" class="stge-sprite-bottom-tools" style="display:none;">
+                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-pic-provider" title="选择搜图图源">
+                                <option value="safebooru" selected>Safebooru</option>
+                                <option value="konachan">Konachan</option>
+                                <option value="yandere">Yande.re</option>
+                                <option value="wallhaven">Wallhaven</option>
+                            </select>
+                            <input type="text" class="text_pole stge-sprite-pic-query" id="stge-wb-pic-query" placeholder="英文标签，如 1girl silver_hair..." />
+                            <label class="stge-sprite-pic-check" title="Booru 图源自动附加 solo simple_background 过滤">
+                                <input type="checkbox" id="stge-wb-pic-solo" checked /> 单人纯背
+                            </label>
+                            <button type="button" class="menu_button" id="stge-wb-pic-go"><i class="fa-solid fa-magnifying-glass"></i> 搜索</button>
+                        </div>
                     </div>
                     <div id="stge-wb-results-grid" class="stge-results-grid">
                         <div class="stge-empty">点击“批量生成”或导入本地立绘后将在此展示差分预览</div>
                     </div>
                     <div id="stge-wb-library-grid" class="stge-results-grid" style="display:none;">
                         <div class="stge-empty">选择角色目录后将在此展示已有立绘</div>
+                    </div>
+                    <div id="stge-wb-search-grid" class="stge-sprite-search-wrap" style="display:none;">
+                        <div class="stge-empty">输入英文角色特征标签（如 <code>1girl silver_hair school_uniform</code>）搜索立绘参考图</div>
                     </div>
                 </div>
             </section>

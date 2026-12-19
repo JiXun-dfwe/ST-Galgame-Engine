@@ -11,6 +11,7 @@ import { createCostumeAndMacro } from './sprite/costume-and-macro.js';
 import { createHelpModals } from './sprite/help-modals.js';
 import { createExprAndResults } from './sprite/expr-and-results.js';
 import { createSpriteLibrary, extractSpriteName } from './sprite/sprite-library.js';
+import { createSpriteSearch } from './sprite/sprite-search.js';
 import { createAlbumPanel } from './sprite/album-panel.js';
 import { createDirectivesPanel } from './directives-panel.js';
 import { bindVarStatePanel } from './var-state-panel.js';
@@ -362,6 +363,16 @@ function wireWorkbenchEvents(modal) {
     spriteLibrary.bindSpriteLibraryEvents(modal);
     modal._refreshSpriteLibrary = (opts) => spriteLibrary.refreshSpriteLibrary(modal, opts);
     modal._setSpriteBottomView = (view) => spriteLibrary.setSpriteBottomView(modal, view);
+
+    const spriteSearch = createSpriteSearch({
+        runtime,
+        openImageLightbox,
+        setWorkbenchRefImage,
+        renderWorkbenchResults,
+        convertFileToPngBlob,
+        readBlobAsDataUrl,
+    });
+    spriteSearch.bindSpriteSearchEvents(modal);
 
     // Prevent dragged images inside workbench from bubbling to SillyTavern's character card PNG importer
     const refPreviewBox = modal.querySelector('.stge-ref-preview-box');
