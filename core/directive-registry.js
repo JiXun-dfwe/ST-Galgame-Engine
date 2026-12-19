@@ -716,7 +716,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         ],
         promptMode: 'toggle',
         aliases: ['掷骰', '骰子'],
-        example: '@roll(1d20, local:dice, once=false)',
+        example: '@roll(1d20, dice, once=false)',
     }),
 ]);
 
