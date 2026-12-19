@@ -40,8 +40,8 @@ describe('core/constants', () => {
     it('normalizes stage position, distance and camera directives', () => {
         assert.equal(normalizeStagePosition('left'), 'left');
         assert.equal(normalizeStageDistance('close'), 'close');
-        const cam = parseCameraDirective(['1.5', 'left']);
-        assert.equal(cam.zoom, 1.45);
+        const cam = parseCameraDirective(['1.65', 'left']);
+        assert.equal(cam.zoom, 1.6);
         assert.equal(cam.pan, 'left');
     });
 
