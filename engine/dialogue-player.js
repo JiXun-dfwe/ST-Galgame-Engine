@@ -5,7 +5,7 @@ import { isTimelinesModalOpen } from '../core/timelines-bridge.js';
 import { isBranchTreeModalOpen } from '../ui/branch-tree-modal.js';
 import { applyChoiceLocksToOverlay } from '../core/lock-system.js';
 import { computeTimerChoiceId, attachChoiceTimer } from '../core/timer-system.js';
-import { evaluateCondition, applyChoiceVisibilityToOverlay, rollDiceExpression } from '../core/condition-eval.js';
+import { evaluateCondition, applyChoiceVisibilityToOverlay, rollDiceExpression, applyRuntimeVarMutation } from '../core/condition-eval.js';
 
 /**
  * Unified Event-Driven Stage / Audio / TTS Controller.
@@ -50,6 +50,8 @@ export class DialoguePlayer {
         this._pendingChoiceVisibility = [];
         this._ifStack = [];
         this._pipe = '';
+        this._floorRuntimeVars = new Map();
+        this._anchorRuntimeVars = new Map();
 
         this._bindGlobalEvents();
     }
@@ -60,7 +62,14 @@ export class DialoguePlayer {
 
     setActiveFloor(mesId) {
         if (mesId !== null && mesId !== undefined && !Number.isNaN(Number(mesId))) {
-            this.activeMesId = Number(mesId);
+            const nextId = Number(mesId);
+            if (this.activeMesId !== nextId) {
+                this._floorRuntimeVars.clear();
+                this._anchorRuntimeVars.clear();
+                this._ifStack = [];
+                this._pipe = '';
+            }
+            this.activeMesId = nextId;
         }
     }
 
@@ -536,6 +545,8 @@ export class DialoguePlayer {
         this._pendingChoiceVisibility = [];
         this._ifStack = [];
         this._pipe = '';
+        this._floorRuntimeVars.clear();
+        this._anchorRuntimeVars.clear();
         this.ttsRouter?.abortAll();
         this.streamingPlayer?.teardown();
     }
@@ -593,7 +604,15 @@ export class DialoguePlayer {
         if (session !== this._sessionId) return;
         // Conditional flow control: @if / @else / @endif
         const isIfActive = () => !this._ifStack.length || (this._ifStack[this._ifStack.length - 1].parentActive && (this._ifStack[this._ifStack.length - 1].inElse ? !this._ifStack[this._ifStack.length - 1].condMet : this._ifStack[this._ifStack.length - 1].condMet));
-        const resolveVar = (path) => String(path || '').trim() === 'pipe' ? this._pipe : window.STGalgameEngine?.resolveVarValue?.(path, mesId);
+        const resolveBaseVar = (path) => window.STGalgameEngine?.resolveVarValue?.(path, mesId, { includeCurrentFloor: false });
+        const resolveVar = (path) => {
+            const clean = String(path || '').trim();
+            if (!clean) return undefined;
+            if (clean === 'pipe') return this._pipe;
+            if (/^(local|global):/i.test(clean)) return window.STGalgameEngine?.resolveVarValue?.(clean, mesId);
+            if (this._floorRuntimeVars.has(clean)) return this._floorRuntimeVars.get(clean);
+            return resolveBaseVar(clean);
+        };
         if (cue.type === CUE_TYPE.IF) {
             const parentActive = isIfActive();
             const condMet = parentActive ? evaluateCondition(cue.expr, resolveVar) : false;
@@ -843,7 +862,10 @@ export class DialoguePlayer {
                 break;
             case CUE_TYPE.CHOICE: {
                 const anchorName = String(cue.anchor || '').trim();
-                if (anchorName) await this.tavernBridge?.registerChoiceAnchor(anchorName, mesId, cue.options || []);
+                if (anchorName) {
+                    this._anchorRuntimeVars.set(anchorName, new Map(this._floorRuntimeVars));
+                    await this.tavernBridge?.registerChoiceAnchor(anchorName, mesId, cue.options || []);
+                }
                 const anchorInfo = anchorName ? this.tavernBridge?.getChoiceAnchorInfo(anchorName) : null;
                 const chosenLabels = Array.isArray(anchorInfo?.chosen) ? anchorInfo.chosen : [];
                 const tamper = this.metaEffects?.consumeChoiceTamper?.() || null;
@@ -903,6 +925,11 @@ export class DialoguePlayer {
             }
             case CUE_TYPE.VAR: {
                 const res = await this.tavernBridge?.applyVariableMutation(cue, mesId);
+                const cleanVarPath = String(cue.path || '').trim();
+                if (cleanVarPath && !/^(local|global):/i.test(cleanVarPath)) {
+                    if (res && !res.skipped) this._floorRuntimeVars.set(cleanVarPath, res.newVal);
+                    else if (res && res.skipped) applyRuntimeVarMutation(this._floorRuntimeVars, cue, resolveBaseVar);
+                }
                 if (res && !res.skipped) {
                     const fmtVal = (v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? ''));
                     let deltaText = `= ${fmtVal(res.newVal)}`;
@@ -949,6 +976,9 @@ export class DialoguePlayer {
                 if (!res?.ok) {
                     this.stageRenderer?.showToast(`跳跃失败：${res?.reason || anchorName}`);
                 } else if (res.mode === 'same_floor') {
+                    const saved = this._anchorRuntimeVars.get(anchorName);
+                    this._floorRuntimeVars = saved ? new Map(saved) : new Map();
+                    this._ifStack = [];
                     this.stageRenderer?.showToast(`已回到锚点：${anchorName}`);
                 } else if (res.mode === 'branch') {
                     this.stageRenderer?.showToast(`已跃迁至锚点「${anchorName}」新分支`);
@@ -1000,7 +1030,7 @@ export class DialoguePlayer {
                 this._pipe = rolled.total;
                 if (cue.varPath) {
                     const isOnce = cue.once !== false;
-                    await this.tavernBridge?.applyVariableMutation?.({
+                    const rollRes = await this.tavernBridge?.applyVariableMutation?.({
                         path: cue.varPath,
                         op: 'assign',
                         value: rolled.total,
@@ -1008,6 +1038,13 @@ export class DialoguePlayer {
                         force: !isOnce,
                         cueKey: `roll:${cue.expr}:${cue.varPath}`,
                     }, mesId);
+                    if (!/^(local|global):/i.test(cue.varPath)) {
+                        if (rollRes && !rollRes.skipped) this._floorRuntimeVars.set(cue.varPath, rollRes.newVal);
+                        else if (rollRes && rollRes.skipped) {
+                            const persisted = window.STGalgameEngine?.resolveVarValue?.(cue.varPath, mesId, { includeCurrentFloor: true });
+                            if (persisted !== undefined) { this._floorRuntimeVars.set(cue.varPath, persisted); this._pipe = persisted; }
+                        }
+                    }
                 }
                 break;
             }

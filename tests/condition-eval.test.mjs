@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_ENABLED_DIRECTIVES, CUE_TYPE } from '../core/constants.js';
 import { parseScriptWithErrors } from '../core/script-parser.js';
-import { evaluateCondition, rollDiceExpression } from '../core/condition-eval.js';
+import { evaluateCondition, rollDiceExpression, applyRuntimeVarMutation } from '../core/condition-eval.js';
 
 describe('core/condition-eval & core flow primitives', () => {
     it('registers @if, @else, @endif, @show_if, @hide_if, @roll with defaultEnabled=false', () => {
@@ -88,5 +88,21 @@ Alice：触发了。
         assert.equal(res.total, 10);
         const d100 = rollDiceExpression('d100', () => 0.5);
         assert.equal(d100.total, 51);
+    });
+
+    it('replays in-floor @var mutations causally without leaking later floor state backward', () => {
+        const prevFloor = { '拿到剑': false, hp: 100 };
+        const runtimeMap = new Map();
+        const resolve = (k) => runtimeMap.has(k) ? runtimeMap.get(k) : prevFloor[k];
+
+        assert.equal(evaluateCondition('拿到剑 == true', resolve), false);
+        assert.equal(evaluateCondition('hp == 100', resolve), true);
+
+        applyRuntimeVarMutation(runtimeMap, { path: '拿到剑', op: 'assign', value: true }, (k) => prevFloor[k]);
+        applyRuntimeVarMutation(runtimeMap, { path: 'hp', op: 'add', value: -30 }, (k) => prevFloor[k]);
+        assert.equal(evaluateCondition('拿到剑 == true && hp == 70', resolve), true);
+
+        assert.equal(applyRuntimeVarMutation(runtimeMap, { path: 'local:keys', op: 'assign', value: 'k1' }, () => undefined), undefined);
+        assert.equal(runtimeMap.has('local:keys'), false);
     });
 });

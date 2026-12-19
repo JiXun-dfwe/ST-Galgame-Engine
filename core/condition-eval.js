@@ -236,3 +236,34 @@ export function rollDiceExpression(expr, rng = Math.random) {
         total: sum + modifier,
     };
 }
+
+export function applyRuntimeVarMutation(runtimeMap, cue, resolveBase = () => undefined) {
+    if (!runtimeMap || !cue) return undefined;
+    const cleanPath = String(cue.path || '').trim();
+    if (!cleanPath || /^(local|global):/i.test(cleanPath)) return undefined;
+    const op = String(cue.op || 'add').trim().toLowerCase();
+    const cleanKey = String(cue.key || '').trim();
+    const value = cue.value;
+    const prev = runtimeMap.has(cleanPath) ? runtimeMap.get(cleanPath) : resolveBase(cleanPath);
+    let next;
+    if (op === 'remove') {
+        if (value === undefined) next = undefined;
+        else if (Array.isArray(prev)) next = prev.filter((item) => item !== value);
+        else if (prev && typeof prev === 'object') { next = { ...prev }; delete next[String(value)]; }
+        else next = undefined;
+    } else if (op === 'assign' || op === 'insert') {
+        if (cleanKey) {
+            const baseObj = (prev && typeof prev === 'object' && !Array.isArray(prev)) ? { ...prev } : {};
+            baseObj[cleanKey] = value; next = baseObj;
+        } else if (Array.isArray(prev)) next = [...prev, value];
+        else if (prev && typeof prev === 'object' && value && typeof value === 'object' && !Array.isArray(value)) next = { ...prev, ...value };
+        else next = value;
+    } else if (op === 'set') {
+        next = value;
+    } else {
+        const numPrev = (typeof prev === 'number' && Number.isFinite(prev)) ? prev : (Number(prev) || 0);
+        next = numPrev + (Number(value) || 0);
+    }
+    runtimeMap.set(cleanPath, next);
+    return next;
+}
