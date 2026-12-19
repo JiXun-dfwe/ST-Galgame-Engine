@@ -433,6 +433,7 @@ dialog.stge-wb-dialog::backdrop {
 .stge-wb-title {
     font-weight: 700;
     font-size: 0.95em;
+    line-height: 1;
     white-space: nowrap;
     display: flex;
     align-items: center;
@@ -5606,8 +5607,6 @@ body.stge-enabled.stge-spotlight-active #prome-stage .prome-actor-slot.stge-spot
     transition: filter 260ms ease;
 }
 
-    100% { transform: scale(1.03) rotate(1.8deg); }
-}
 
 body.stge-enabled.stge-parallax-active #bg1 {
     translate: var(--stge-parallax-bg-x, 0px) var(--stge-parallax-bg-y, 0px);
@@ -5616,4 +5615,12 @@ body.stge-enabled.stge-parallax-active #bg1 {
 body.stge-enabled.stge-parallax-active #prome-stage {
     translate: var(--stge-parallax-fg-x, 0px) var(--stge-parallax-fg-y, 0px);
     transition: translate 140ms ease-out;
+}
+
+/* Optical vertical alignment for Font Awesome icons paired with CJK/Latin text */
+:is(.stge-wb-title, .stge-wb-tab, .stge-wb-section-head, .stge-tts-section-head, .stge-error-copy-btn, .stge-log-audio-play, .stge-log-cg-chip, .stge-bt-btn) > i:is(.fa-solid, .fa-regular, .fa-brands):not(.fa-spin),
+:is(.stge-wb-window, #stge-log-modal, #stge-error-modal, #stge-branch-tree-modal) :is(.menu_button:not(.stge-wb-close), h3, h4, summary, label) > i:is(.fa-solid, .fa-regular, .fa-brands):not(.fa-spin) {
+    line-height: 1;
+    vertical-align: middle;
+    transform: translateY(0.06em);
 }
