@@ -52,6 +52,7 @@ Alice：这下糟了。
         assert.equal(evaluateCondition('!(local:keys contains 其他) && 好感度 > 70', resolve), true);
         assert.equal(evaluateCondition('(好感度 < 10 || local:flag) && !local:empty', resolve), true);
         assert.equal(evaluateCondition('local:empty', resolve), false);
+        assert.equal(evaluateCondition('$pipe == happy', (k) => k === '$pipe' ? 'happy' : undefined), true);
     });
 
     it('expands inline 1-arg @roll inside @if while keeping 2-arg @roll as a statement with once=false', () => {

@@ -608,7 +608,7 @@ export class DialoguePlayer {
         const resolveVar = (path) => {
             const clean = String(path || '').trim();
             if (!clean) return undefined;
-            if (clean === 'pipe') return this._pipe;
+            if (clean === '$pipe') return this._pipe;
             if (/^(local|global):/i.test(clean)) return window.STGalgameEngine?.resolveVarValue?.(clean, mesId);
             if (this._floorRuntimeVars.has(clean)) return this._floorRuntimeVars.get(clean);
             return resolveBaseVar(clean);
@@ -924,11 +924,13 @@ export class DialoguePlayer {
                 break;
             }
             case CUE_TYPE.VAR: {
-                const res = await this.tavernBridge?.applyVariableMutation(cue, mesId);
+                const resolvedValue = cue.value === '$pipe' ? this._pipe : (typeof cue.value === 'string' && cue.value.includes('$pipe') ? cue.value.replaceAll('$pipe', String(this._pipe ?? '')) : cue.value);
+                const effCue = resolvedValue === cue.value ? cue : { ...cue, value: resolvedValue };
+                const res = await this.tavernBridge?.applyVariableMutation(effCue, mesId);
                 const cleanVarPath = String(cue.path || '').trim();
                 if (cleanVarPath && !/^(local|global):/i.test(cleanVarPath)) {
                     if (res && !res.skipped) this._floorRuntimeVars.set(cleanVarPath, res.newVal);
-                    else if (res && res.skipped) applyRuntimeVarMutation(this._floorRuntimeVars, cue, resolveBaseVar);
+                    else if (res && res.skipped) applyRuntimeVarMutation(this._floorRuntimeVars, effCue, resolveBaseVar);
                 }
                 if (res && !res.skipped) {
                     const fmtVal = (v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? ''));
