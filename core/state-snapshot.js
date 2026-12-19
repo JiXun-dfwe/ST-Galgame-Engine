@@ -21,7 +21,6 @@ export function createEmptySnapshot(partial = {}) {
         overlay: partial.overlay ?? null,
         spotlight: partial.spotlight ? { ...partial.spotlight } : null,
         bgBlur: Number(partial.bgBlur) || 0,
-        parallax: Number(partial.parallax) || 0,
         eyelid: partial.eyelid ?? null,
         activeSprites: partial.activeSprites ? structuredClone(partial.activeSprites) : {},
         lastSpeaker: partial.lastSpeaker ?? null,
@@ -219,9 +218,6 @@ export function applySingleCueToSnapshot(snap, cue) {
             break;
         case CUE_TYPE.BG_BLUR:
             snap.bgBlur = Number(cue.strength) > 0 ? Number(cue.strength) : 0;
-            break;
-        case CUE_TYPE.PARALLAX:
-            snap.parallax = Number(cue.strength) > 0 ? Number(cue.strength) : 0;
             break;
         case CUE_TYPE.EYELID:
             if (cue.action === 'close') snap.eyelid = 'closed';

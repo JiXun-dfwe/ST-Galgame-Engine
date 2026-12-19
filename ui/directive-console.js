@@ -97,7 +97,6 @@ export function createDirectiveConsole({
             overlay: sr?.overlayLayerEl?.dataset?.overlay || null,
             spotlight: sr?._activeSpotlight ? { ...sr._activeSpotlight } : null,
             bgBlur: Number(sr?._activeBgBlur) || 0,
-            parallax: Number(sr?._parallaxStrength) || 0,
             weather: sr?.activeWeather ? { ...sr.activeWeather } : null,
             camera: sr?.cameraState ? { ...sr.cameraState } : null,
             bgm: liveAudio.bgm ?? null,

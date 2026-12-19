@@ -753,15 +753,6 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['背景虚化', '景深'],
         example: '@bg_blur(medium, lines=3)',
     }),
-    reg('parallax', 'fx', '开启鼠标微视差景深（背景与立绘随鼠标轻移）。', {
-        params: [
-            p('强度', '预设或 0-3 数值，off 关闭', { values: 'off/subtle/normal/strong|0-3', required: true }),
-        ],
-        lines: true,
-        promptMode: 'toggle', defaultEnabled: false,
-        aliases: ['视差', '景深视差'],
-        example: '@parallax(subtle)',
-    }),
 ]);
 
 export const BUILTIN_DIRECTIVE_MAP = Object.freeze(

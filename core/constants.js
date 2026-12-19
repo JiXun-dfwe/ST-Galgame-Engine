@@ -66,7 +66,6 @@ export const CUE_TYPE = Object.freeze({
     ROLL: 'roll',
     SPOTLIGHT: 'spotlight',
     BG_BLUR: 'bg_blur',
-    PARALLAX: 'parallax',
     DIALOGUE: 'dialogue',
     THOUGHT: 'thought',
     NARRATION: 'narration',
@@ -515,6 +514,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     enabled: false,
     enhanceWaifuMode: true,
     autoSpriteLighting: true,
+    mouseParallax: false,
     immersiveMode: false,
     aiTakeoverMode: false,
     takeoverContinuePrompt: '',
@@ -868,14 +868,6 @@ export function getAutoResetMeta(cue) {
                 slotKey: 'bg_blur',
                 isReset: off,
                 resetCue: off ? null : { type: CUE_TYPE.BG_BLUR, strength: 0, blocking: false },
-            };
-        }
-        case CUE_TYPE.PARALLAX: {
-            const off = !cue.strength || cue.strength <= 0;
-            return {
-                slotKey: 'parallax',
-                isReset: off,
-                resetCue: off ? null : { type: CUE_TYPE.PARALLAX, strength: 0, blocking: false },
             };
         }
         case CUE_TYPE.OVERLAY: {

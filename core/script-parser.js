@@ -598,18 +598,6 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
         return { type: CUE_TYPE.BG_BLUR, strength, blocking: false };
     }
 
-
-    if (cmd === 'parallax' && rawInner) {
-        const raw = stripOuterQuotes(String(named.strength || named.mode || args[0] || 'off')).trim().toLowerCase();
-        let strength = 0;
-        if (/^(off|none|reset|false|0|关闭)$/.test(raw)) strength = 0;
-        else if (/^(subtle|light|soft|轻|微)$/.test(raw)) strength = 0.6;
-        else if (/^(on|true|normal|medium|中|默认)$/.test(raw)) strength = 1;
-        else if (/^(strong|heavy|强|重)$/.test(raw)) strength = 1.8;
-        else strength = Math.max(0, Math.min(3, Number(raw) || 0));
-        return { type: CUE_TYPE.PARALLAX, strength, blocking: false };
-    }
-
     if (cmd === 'choice_tamper' && rawInner) {
         const mode = stripOuterQuotes(String(named.mode || args[0] || 'off')).trim().toLowerCase();
         const target = Number(named.target ?? args[1] ?? 1) || 1;

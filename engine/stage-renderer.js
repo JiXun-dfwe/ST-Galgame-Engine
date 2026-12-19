@@ -1174,7 +1174,6 @@ export class StageRenderer {
         this.setOverlay('off');
             this.setSpotlight('off');
             this.setBgBlur(0);
-            this.setParallax(0);
             this.setEyelid('open');
             this.hideTitle();
             this.hideCaption();
@@ -1183,6 +1182,7 @@ export class StageRenderer {
             this.setPrefetchBadge('hidden');
         }
         this.syncSpriteLighting();
+        this.setParallax(s.enabled && s.mouseParallax ? 1 : 0);
         if (!active && this.pureView) {
             this.togglePureView(false);
         }
@@ -1588,7 +1588,6 @@ export class StageRenderer {
             this.setOverlay('off');
             this.setSpotlight('off');
             this.setBgBlur(0);
-            this.setParallax(0);
             this.setEyelid('open');
             return;
         }
@@ -1624,7 +1623,6 @@ export class StageRenderer {
         this.setOverlay(snapshot.overlay || 'off');
         this.setSpotlight(snapshot.spotlight?.speaker || 'off', snapshot.spotlight?.mode || 'normal');
         this.setBgBlur(snapshot.bgBlur || 0);
-        this.setParallax(snapshot.parallax || 0);
         this.setEyelid(snapshot.eyelid === 'closed' ? 'close' : 'open');
         if (snapshot.portrait?.speaker) {
             await this.showPortrait(snapshot.portrait.speaker, snapshot.portrait.expression || 'neutral', {

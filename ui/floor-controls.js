@@ -1098,6 +1098,10 @@ function mountSettingsPanel() {
                         <input type="checkbox" id="stge-set-auto-lighting" ${s.autoSpriteLighting !== false ? 'checked' : ''} />
                         <span>立绘光影自动适应</span>
                     </label>
+                    <label class="checkbox_label" title="开启后背景与立绘随鼠标轻微错位移动，呈现景深视差效果">
+                        <input type="checkbox" id="stge-set-mouse-parallax" ${s.mouseParallax ? 'checked' : ''} />
+                        <span>鼠标微视差景深</span>
+                    </label>
                     <label class="checkbox_label" title="只显示当前正在阅读的单个楼层，支持历史跳转与点击末尾继续下一楼层">
                         <input type="checkbox" id="stge-set-single-floor" ${s.singleFloorMode ? 'checked' : ''} />
                         <span>单楼层模式</span>
@@ -1226,6 +1230,7 @@ function mountSettingsPanel() {
     });
     bindCheck('#stge-set-waifu', 'enhanceWaifuMode', () => runtime.stageRenderer.syncNativeVisibility());
     bindCheck('#stge-set-auto-lighting', 'autoSpriteLighting', () => runtime.stageRenderer?.syncSpriteLighting?.());
+    bindCheck('#stge-set-mouse-parallax', 'mouseParallax', () => runtime.stageRenderer?.syncNativeVisibility?.());
     bindCheck('#stge-set-single-floor', 'singleFloorMode', () => runtime.stageRenderer.syncNativeVisibility());
     bindCheck('#stge-set-immersive', 'immersiveMode', () => runtime.stageRenderer.syncNativeVisibility());
     bindCheck('#stge-set-ai-takeover', 'aiTakeoverMode', () => runtime.stageRenderer.syncNativeVisibility());
