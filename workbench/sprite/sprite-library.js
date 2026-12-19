@@ -1,5 +1,5 @@
 ﻿import { Popup } from '../../../../../popup.js';
-import { readBlobAsDataUrl } from '../../core/utils.js';
+import { escapeHtml, readBlobAsDataUrl } from '../../core/utils.js';
 import { bindSpriteToneActions } from './sprite-tone-actions.js';
 
 export function extractSpriteName(sp) {
@@ -23,7 +23,6 @@ export function sanitizeSpriteName(raw) {
 
 export function createSpriteLibrary({
     runtime,
-    escHtml,
     openImageLightbox,
     setWorkbenchRefImage,
     addExistingSpriteToPreview,
@@ -102,7 +101,7 @@ export function createSpriteLibrary({
             const hasSearch = Boolean(modal.querySelector('#stge-wb-lib-search')?.value.trim());
             grid.innerHTML = hasSearch
                 ? '<div class="stge-empty">没有匹配筛选条件的立绘</div>'
-                : `<div class="stge-empty">目录 “${escHtml(folder)}” 暂无已入库立绘，可点击上方“上传入库”或生成差分后写入</div>`;
+                : `<div class="stge-empty">目录 “${escapeHtml(folder)}” 暂无已入库立绘，可点击上方“上传入库”或生成差分后写入</div>`;
             return;
         }
         grid.innerHTML = '';
@@ -117,9 +116,9 @@ export function createSpriteLibrary({
                 ${state.multiSelect ? `<label class="stge-lib-check" title="勾选此立绘"><input type="checkbox" ${isSelected ? 'checked' : ''} /></label>` : ''}
                 <button type="button" class="stge-result-del" data-op="delete" title="删除此立绘文件">×</button>
                 <div class="stge-result-thumb">
-                    <img src="${escHtml(sp.path)}" alt="${escHtml(spriteName)}" class="is-zoomable" loading="lazy" title="点击放大查看" />
+                    <img src="${escapeHtml(sp.path)}" alt="${escapeHtml(spriteName)}" class="is-zoomable" loading="lazy" title="点击放大查看" />
                 </div>
-                <div class="stge-result-meta"><span title="${escHtml(spriteName)}">${escHtml(spriteName)}</span><span>${escHtml(badgeText)}</span></div>
+                <div class="stge-result-meta"><span title="${escapeHtml(spriteName)}">${escapeHtml(spriteName)}</span><span>${escapeHtml(badgeText)}</span></div>
                 <div class="stge-result-actions stge-lib-actions">
                     <button type="button" class="menu_button" data-op="ref" title="设为基准图">基准</button>
                     <button type="button" class="menu_button" data-op="to-preview" title="送到差分预览进行去背或二次改图">改图</button>

@@ -231,9 +231,7 @@ export function parseCameraDirective(args = []) {
     };
 }
 
-export const STAGE_FILTERS = Object.freeze(['off', 'sepia', 'noir', 'night', 'dream', 'blur', 'vignette']);
 export const STAGE_WEATHERS = Object.freeze(['off', 'rain', 'snow', 'fog', 'embers', 'dust', 'sakura', 'hearts']);
-export const STAGE_VIGNETTES = Object.freeze(['off', 'dark', 'red', 'pink']);
 export const STAGE_OVERLAYS = Object.freeze(['off', 'scanlines', 'film', 'glitch', 'blood', 'dream']);
 
 export function normalizeOverlayPreset(raw) {
@@ -301,7 +299,6 @@ export function parseAutoNextDirective(args = []) {
     return null;
 }
 
-export const BGM_FILTERS = Object.freeze(['off', 'muffled', 'underwater', 'radio']);
 
 export function normalizeBgmFilterPreset(raw) {
     const v = String(raw ?? '').trim().toLowerCase();
@@ -365,8 +362,6 @@ export function normalizeTextStylePreset(raw) {
     if (/^(glitch|corrupt|static|故障|乱码|失真|精神污染)$/.test(v)) return 'glitch';
     return null;
 }
-export const SPRITE_ANIMS = Object.freeze(['tremble', 'flinch', 'lean_in', 'nod', 'breath', 'jump', 'slump', 'step_back', 'bounce', 'sway', 'collapse']);
-export const CG_MOTIONS = Object.freeze(['off', 'zoom_in', 'zoom_out', 'pan_up', 'pan_down', 'slow_pan']);
 
 export function normalizeCgMotionPreset(raw) {
     const v = String(raw ?? '').trim().toLowerCase().replace(/[\s\-]+/g, '_');
@@ -378,7 +373,6 @@ export function normalizeCgMotionPreset(raw) {
     if (/^(slow_pan|pan|横移|平摇|慢扫)$/.test(v)) return 'slow_pan';
     return null;
 }
-export const ENTRANCE_TRANSITIONS = Object.freeze(['fade', 'slide_left', 'slide_right']);
 
 export function normalizeFilterPreset(raw) {
     const val = String(raw ?? '').trim().toLowerCase().replace(/[\s\-]+/g, '_');
@@ -506,7 +500,6 @@ export const STANDARD_SFX_TAGS = Object.freeze([
     'tinnitus', 'glitch_noise', 'camera_shutter', 'tick', 'whoosh', 'beep',
 ]);
 
-export const POSITIONS = STAGE_POSITIONS;
 
 export const DEFAULT_SPRITE_BASE_PROMPT = '视觉小说角色立绘，上半身半身像，保持角色设定一致，服装与发型完全相同，纯亮绿色色键背景（#00FF00），居中构图，无文字，无水印';
 
@@ -960,15 +953,6 @@ export const DEFAULT_TAKEOVER_BRANCH_PROMPT = [
     '如需下一次抉择，请放在本段中段并附带 @branch 与后续缓冲台词，禁止末尾裸出 @choice。',
 ].join('\n');
 
-export function readScopedPromptTemplateEntry(entry) {
-    const pt = entry?.promptTemplates || {};
-    const legacy = entry?.takeoverPrompts || {};
-    return {
-        ...pt,
-        takeoverContinuePrompt: pt.takeoverContinuePrompt ?? legacy.continuePrompt ?? '',
-        takeoverBranchPrompt: pt.takeoverBranchPrompt ?? legacy.branchPrompt ?? '',
-    };
-}
 export function getScopedPromptTemplates(settings, ctx = null) {
     const preferred = String(settings?.workbenchPromptScope || '').trim();
     const chatScope = getChatScopeInfo(ctx);
@@ -981,8 +965,7 @@ export function getScopedPromptTemplates(settings, ctx = null) {
         activeKey = preferred;
         activeLabel = settings?.scopedConfigs?.[preferred]?.label || (preferred === chatScope.key ? chatScope.label : preferred.replace(/^(char|group):/, ''));
     }
-    const rawEntry = activeKey !== 'global' ? settings?.scopedConfigs?.[activeKey] : null;
-    const pt = rawEntry ? readScopedPromptTemplateEntry(rawEntry) : null;
+    const pt = activeKey !== 'global' ? (settings?.scopedConfigs?.[activeKey]?.promptTemplates || null) : null;
     const pick = (scopedVal, globalVal) => {
         if (typeof scopedVal === 'string' && scopedVal.trim()) return scopedVal;
         return typeof globalVal === 'string' ? globalVal : '';
@@ -1014,7 +997,7 @@ export function getScopedMetaWhisperPools(settings, ctx = null) {
 
 export function getScopedTakeoverPrompts(settings, ctx = null) {
     const tpls = getScopedPromptTemplates(settings, ctx);
-    const pt = tpls.scopeKey !== 'global' ? readScopedPromptTemplateEntry(settings?.scopedConfigs?.[tpls.scopeKey]) : null;
+    const pt = tpls.scopeKey !== 'global' ? (settings?.scopedConfigs?.[tpls.scopeKey]?.promptTemplates || null) : null;
     const hasScoped = Boolean(pt && (pt.takeoverContinuePrompt?.trim() || pt.takeoverBranchPrompt?.trim()));
     return {
         continuePrompt: tpls.takeoverContinuePrompt?.trim() ? tpls.takeoverContinuePrompt : DEFAULT_TAKEOVER_CONTINUE_PROMPT,

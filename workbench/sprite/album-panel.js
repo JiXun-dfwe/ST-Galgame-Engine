@@ -1,5 +1,6 @@
 import { getChatScopeInfo } from '../../core/constants.js';
-import { escHtml, closeModalDialog, openImageLightbox } from '../../ui/floor-controls.js';
+import { escapeHtml } from '../../core/utils.js';
+import { closeModalDialog, openImageLightbox } from '../../ui/floor-controls.js';
 import { Popup } from '../../../../../popup.js';
 
 export function createAlbumPanel({ getSettings, saveSettings, runtime }) {
@@ -29,7 +30,7 @@ function renderAlbumGrid(modal, scopeKey = null) {
         opts.push({ key: 'global', label: `全局相册 (${globalCount})` });
 
         scopeSelect.innerHTML = opts
-            .map(o => `<option value="${escHtml(o.key)}">${escHtml(o.label)}</option>`)
+            .map(o => `<option value="${escapeHtml(o.key)}">${escapeHtml(o.label)}</option>`)
             .join('');
         scopeSelect.value = opts.some(o => o.key === targetScope) ? targetScope : opts[0].key;
     }
@@ -54,9 +55,9 @@ function renderAlbumGrid(modal, scopeKey = null) {
         const card = document.createElement('div');
         card.className = 'stge-album-card';
         card.innerHTML = `
-            <div class="stge-album-thumb" title="${escHtml(captionText ? `点击放大查看：${captionText}` : '点击放大查看')}">
-                <img src="${escHtml(item.url)}" alt="CG" class="is-zoomable" />
-                ${captionText ? `<div class="stge-album-overlay">${escHtml(captionText)}</div>` : ''}
+            <div class="stge-album-thumb" title="${escapeHtml(captionText ? `点击放大查看：${captionText}` : '点击放大查看')}">
+                <img src="${escapeHtml(item.url)}" alt="CG" class="is-zoomable" />
+                ${captionText ? `<div class="stge-album-overlay">${escapeHtml(captionText)}</div>` : ''}
             </div>
             <div class="stge-result-actions">
                 <button class="menu_button" data-op="view">CG展示</button>

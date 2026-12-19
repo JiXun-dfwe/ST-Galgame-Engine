@@ -1,5 +1,5 @@
 import { STANDARD_BGM_TAGS, STANDARD_AMB_TAGS, STANDARD_SFX_TAGS } from '../../core/constants.js';
-import { escHtml } from '../../ui/floor-controls.js';
+import { escapeHtml } from '../../core/utils.js';
 import { getRequestHeaders } from '../../core/st-context.js';
 import { Popup } from '../../../../../popup.js';
 import { saveAudioTitleMeta } from './audio-title-cache.js';
@@ -273,7 +273,7 @@ export function createAudioEditor({
                     const subText = [item.artist, durSec, item.isTrial ? '试听' : ''].filter(Boolean).join(' · ');
                     const infoDiv = document.createElement('div');
                     infoDiv.style.cssText = 'flex:1;min-width:0;';
-                    infoDiv.innerHTML = `<div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escHtml(item.name || '')}">${escHtml(item.name || '')}</div><div style="font-size:11px;opacity:0.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(subText)}</div>`;
+                    infoDiv.innerHTML = `<div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(item.name || '')}">${escapeHtml(item.name || '')}</div><div style="font-size:11px;opacity:0.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(subText)}</div>`;
                     const btnWrap = document.createElement('div');
                     btnWrap.style.cssText = 'display:flex;gap:4px;flex-shrink:0;';
                     const streamParams = new URLSearchParams();
@@ -376,7 +376,7 @@ export function createAudioEditor({
                 nextBtn.addEventListener('click', () => runAudioSearch(curPage + 1));
                 pager.append(prevBtn, pageInfo, nextBtn);
                 searchResultsEl.appendChild(pager);
-            } catch (err) { searchResultsEl.innerHTML = `<div class="stge-empty">搜索失败：${escHtml(err?.message || '请确认服务端代理插件已启动')}</div>`; }
+            } catch (err) { searchResultsEl.innerHTML = `<div class="stge-empty">搜索失败：${escapeHtml(err?.message || '请确认服务端代理插件已启动')}</div>`; }
         };
         searchBtn?.addEventListener('click', () => runAudioSearch(1));
         searchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runAudioSearch(1); } });

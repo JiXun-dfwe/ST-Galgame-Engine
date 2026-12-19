@@ -231,13 +231,3 @@ export async function setRegexPresetsEnabled(enabled) {
     if (changed) await api.saveGlobal(scripts);
     return changed;
 }
-
-export async function removeRegexPresets() {
-    const api = await loadNativeRegexApi();
-    if (!api) return 0;
-    const scripts = api.getGlobal();
-    const filtered = scripts.filter(s => !(s?.id && String(s.id).startsWith(STGE_REGEX_ID_PREFIX)));
-    const removed = scripts.length - filtered.length;
-    if (removed > 0) await api.saveGlobal(filtered);
-    return removed;
-}

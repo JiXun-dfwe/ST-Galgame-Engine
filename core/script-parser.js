@@ -29,14 +29,11 @@ import { normalizeCustomDirectiveDef } from './directive-registry.js';
 import { rollDiceExpression } from './condition-eval.js';
 
 const _AT_ALL_SET = new Set(AT_DIRECTIVE_NAMES.map(n => n.toLowerCase()));
-const _AT_INLINE_PATTERN = AT_DIRECTIVE_NAMES.filter(n => n !== 'endbranch' && n !== 'else' && n !== 'endif').join('|');
 const RE_DLG_NAME_EXPR = /^([^\s:：()（）@\[\]]{1,24})\s*[（(]([a-zA-Z0-9_\-\u4e00-\u9fff]+)[)）]\s*(?:[:：]\s*|(?=「|『|"|“|（|\())([\s\S]+)$/;
 const RE_DLG_NAME_ONLY = /^([^\s:：()（）@\[\]]{1,24})\s*[:：]\s*([\s\S]+)$/;
 const RE_DLG_STICKY_EXPR = /^[（(]([a-zA-Z0-9_\-\u4e00-\u9fff]+)[)）]\s*(?:[:：]\s*|(?=「|『|"|“|（|\())([\s\S]+)$/;
 const RE_DLG_STICKY_QUOTE = /^「([\s\S]+)」$/;
 const RE_DLG_STICKY_THOUGHT = /^（([\s\S]+)）$/;
-
-export const CUE_TAG_STRIP_REGEX = new RegExp(`@(?:(?:${_AT_INLINE_PATTERN})\\s*[\\(（][^\\)）]*[\\)）]|(?:endbranch|else|endif)(?:\\s*[\\(（][^\\)）]*[\\)）])?)`, 'gi');
 
 function _findMatchingDirectiveParen(str, openIdx, respectQuotes = true) {
     let depth = 1, quote = '';
@@ -1016,11 +1013,6 @@ export function parseLineToCues(rawLine, state = { lastSpeaker: '' }) {
     const { cleanText: narText, inlineCues: narInline } = extractInlineCues(trimmed, { inlineOnly: true });
     if (!narText && narInline.length > 0) return narInline.map(ic => ic.cue);
     return [{ type: CUE_TYPE.NARRATION, speaker: '', text: narText, blocking: true, inlineCues: narInline }];
-}
-
-export function parseDirectiveLine(line) {
-    const cues = parseLineToCues(line, { lastSpeaker: '' });
-    return cues.length === 1 && cues[0].type !== CUE_TYPE.NARRATION ? cues[0] : null;
 }
 
 function detectUnclosedDialogueQuote(trimmed) {

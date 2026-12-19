@@ -841,16 +841,6 @@ export function buildDirectiveSpecMap() {
     return Object.freeze(out);
 }
 
-export function buildAllBuiltinPromptSpecMap(options = {}) {
-    const out = {};
-    for (const spec of BUILTIN_DIRECTIVE_REGISTRY) {
-        if (isBuiltinPromptEditable(spec)) {
-            out[spec.promptKey] = formatBuiltinPromptSpec(spec, options);
-        }
-    }
-    return Object.freeze(out);
-}
-
 export function compileDirectivesPrompt({
     enabledDirectives = null,
     directivePromptOverrides = null,
@@ -1057,8 +1047,4 @@ export function formatDirectivePromptSpec(spec, options = {}) {
     if (!spec) return '';
     if (spec.isBuiltin) return formatBuiltinPromptSpec(spec, options);
     return `- ${spec.signature}：${spec.description}（示例：${spec.example}）`;
-}
-
-export function getAutoResetDirectiveNames() {
-    return new Set(AUTO_RESET_DIRECTIVES);
 }

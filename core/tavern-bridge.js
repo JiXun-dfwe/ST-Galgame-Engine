@@ -43,16 +43,14 @@ export class TavernBridge {
     _readExecutedBucket(msg, field) {
         const raw = msg?.extra?.[field];
         const sk = this._getMsgSwipeKey(msg);
-        if (raw && typeof raw === 'object' && !Array.isArray(raw)) return Array.isArray(raw[sk]) ? raw[sk] : [];
-        return Array.isArray(raw) ? raw : [];
+        return (raw && typeof raw === 'object' && Array.isArray(raw[sk])) ? raw[sk] : [];
     }
     _pushExecutedBucket(msg, field, token) {
         if (!msg) return;
         if (!msg.extra || typeof msg.extra !== 'object') msg.extra = {};
         const sk = this._getMsgSwipeKey(msg);
         if (!msg.extra[field] || typeof msg.extra[field] !== 'object' || Array.isArray(msg.extra[field])) {
-            const legacy = Array.isArray(msg.extra[field]) ? msg.extra[field] : [];
-            msg.extra[field] = legacy.length > 0 ? { [sk]: legacy } : {};
+            msg.extra[field] = {};
         }
         if (!Array.isArray(msg.extra[field][sk])) msg.extra[field][sk] = [];
         if (!msg.extra[field][sk].includes(token)) msg.extra[field][sk].push(token);

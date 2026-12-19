@@ -1,7 +1,7 @@
 import { getChatScopeInfo } from '../../core/constants.js';
 import { generateWithReference } from '../image-api-adapter.js';
 import { escapeHtml, readBlobAsDataUrl } from '../../core/utils.js';
-import { escHtml, openImageLightbox } from '../../ui/floor-controls.js';
+import { openImageLightbox } from '../../ui/floor-controls.js';
 import { getRequestHeaders } from '../../core/st-context.js';
 import { Popup } from '../../../../../popup.js';
 
@@ -1120,7 +1120,7 @@ export function createBgEditor({
                 const nextBtn = document.createElement('button'); nextBtn.type = 'button'; nextBtn.className = 'menu_button'; nextBtn.innerHTML = '下一页 <i class="fa-solid fa-chevron-right"></i>';
                 nextBtn.disabled = !data.hasMore; nextBtn.addEventListener('click', () => runPicSearch(curPage + 1));
                 pager.append(prevBtn, pageInfo, nextBtn); picResultsEl.appendChild(pager);
-            } catch (err) { picResultsEl.innerHTML = `<div class="stge-empty">搜索失败：${escHtml(err?.message || '请确认 picture-proxy 服务端插件已启动')}</div>`; }
+            } catch (err) { picResultsEl.innerHTML = `<div class="stge-empty">搜索失败：${escapeHtml(err?.message || '请确认 picture-proxy 服务端插件已启动')}</div>`; }
         };
         picSearchBtn?.addEventListener('click', () => runPicSearch(1));
         picSearchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runPicSearch(1); } });

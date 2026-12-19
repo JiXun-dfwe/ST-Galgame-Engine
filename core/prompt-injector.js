@@ -399,12 +399,6 @@ export function buildDirectorPrompt({
     return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 
-export const PROMPT_INJECT_POSITIONS = Object.freeze({
-    IN_CHAT: 'in_chat',
-    BEFORE_CHAT: 'before_chat',
-    SYSTEM_TOP: 'system_top',
-});
-
 export function normalizeStageStatePosition(raw) {
     if (raw === 'follow' || raw === 'in_chat' || raw === 'before_chat' || raw === 'system_top') return raw;
     return 'follow';
@@ -447,10 +441,6 @@ export function injectPromptMessage(chatMessages, promptText, { position = 'in_c
     const clampedDepth = Math.min(rawDepth, chatMessages.length);
     const insertIndex = Math.max(0, chatMessages.length - clampedDepth);
     chatMessages.splice(insertIndex, 0, msg);
-}
-
-export function injectAtDepth(chatMessages, promptText, depth = 1) {
-    injectPromptMessage(chatMessages, promptText, { position: 'in_chat', depth, role: 'system' });
 }
 
 export function countNoChoiceAiStreak(chat = []) {

@@ -1,5 +1,5 @@
 import { DEFAULT_DIRECTOR_PROMPT_TEMPLATE } from '../../core/prompt-injector.js';
-import { escHtml, openModalDialog, closeModalDialog, bindBackdropClose } from '../../ui/floor-controls.js';
+import { openModalDialog, closeModalDialog, bindBackdropClose } from '../../ui/floor-controls.js';
 
 export function createHelpModals({ getSettings, runtime }) {
 function openMacroHelpModal() {

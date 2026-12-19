@@ -2,7 +2,7 @@ import { WORKBENCH_CORE_EXPRESSIONS } from '../../core/constants.js';
 import { escapeHtml } from '../../core/utils.js';
 import { generateWithReference } from '../image-api-adapter.js';
 import { removeBackground } from '../bg-remover.js';
-import { escHtml, openImageLightbox } from '../../ui/floor-controls.js';
+import { openImageLightbox } from '../../ui/floor-controls.js';
 import { Popup } from '../../../../../popup.js';
 
 export function createExprAndResults({
@@ -336,9 +336,9 @@ function renderWorkbenchResults(modal) {
             ${multiSelect ? `<label class="stge-lib-check" title="勾选此立绘"><input type="checkbox" ${isSelected ? 'checked' : ''} /></label>` : ''}
             <button type="button" class="stge-result-del" data-op="remove" title="从预览移除">×</button>
             <div class="stge-result-thumb">
-                ${previewSrc ? `<img src="${escHtml(previewSrc)}" alt="${escHtml(exprId)}" class="is-zoomable" title="${multiSelect ? '点击勾选/取消勾选' : '点击放大查看'}" />` : `<span class="stge-hint">${escHtml(item.status)}</span>`}
+                ${previewSrc ? `<img src="${escapeHtml(previewSrc)}" alt="${escapeHtml(exprId)}" class="is-zoomable" title="${multiSelect ? '点击勾选/取消勾选' : '点击放大查看'}" />` : `<span class="stge-hint">${escapeHtml(item.status)}</span>`}
             </div>
-            <div class="stge-result-meta"><span>${escHtml(displayTitle)}</span><span>${escHtml(item.status)}</span></div>
+            <div class="stge-result-meta"><span>${escapeHtml(displayTitle)}</span><span>${escapeHtml(item.status)}</span></div>
             <div class="stge-result-actions">
                 <button class="menu_button" data-op="ref" title="设为基准图">基准</button>
                 <button class="menu_button" data-op="cut">去背</button>

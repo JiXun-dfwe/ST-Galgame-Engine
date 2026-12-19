@@ -73,9 +73,9 @@ describe('core/prompt-injector branch stripping & takeover templates', () => {
             takeoverBranchPrompt: '',
             scopedConfigs: {
                 'char:chinatsu.png': {
-                    takeoverPrompts: {
-                        continuePrompt: '<% if (getvar("aff") > 50) { %>亲密推进<% } %>',
-                        branchPrompt: '角色承接 {{anchor}} -> {{pickedOption}} {{getvar::mood}}',
+                    promptTemplates: {
+                        takeoverContinuePrompt: '<% if (getvar("aff") > 50) { %>亲密推进<% } %>',
+                        takeoverBranchPrompt: '角色承接 {{anchor}} -> {{pickedOption}} {{getvar::mood}}',
                     },
                 },
             },

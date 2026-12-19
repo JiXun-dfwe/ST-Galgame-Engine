@@ -1,11 +1,11 @@
-import { DEFAULT_SPRITE_BASE_PROMPT, DEFAULT_ENABLED_DIRECTIVES, DEFAULT_TAKEOVER_CONTINUE_PROMPT, DEFAULT_TAKEOVER_BRANCH_PROMPT, DEFAULT_CHOICE_NUDGE_SOFT_TEMPLATE, DEFAULT_CHOICE_NUDGE_HARD_TEMPLATE, getChatScopeInfo, getScopedDirectiveConfig, getScopedPromptTemplates, readScopedPromptTemplateEntry } from '../core/constants.js';
+import { DEFAULT_SPRITE_BASE_PROMPT, DEFAULT_ENABLED_DIRECTIVES, DEFAULT_TAKEOVER_CONTINUE_PROMPT, DEFAULT_TAKEOVER_BRANCH_PROMPT, DEFAULT_CHOICE_NUDGE_SOFT_TEMPLATE, DEFAULT_CHOICE_NUDGE_HARD_TEMPLATE, getChatScopeInfo, getScopedDirectiveConfig, getScopedPromptTemplates } from '../core/constants.js';
 import { Popup } from '../../../../popup.js';
 import { DEFAULT_DIRECTOR_PROMPT_TEMPLATE, DEFAULT_THOUGHT_RULE_TEMPLATE, DEFAULT_CG_RULE_TEMPLATE, DEFAULT_AUDIO_RULE_TEMPLATE, DEFAULT_STAGE_STATE_TEMPLATE, DEFAULT_VAR_STATE_TEMPLATE, buildChoiceNudgeBlock } from '../core/prompt-injector.js';
 import { readBlobAsDataUrl } from '../core/utils.js';
 import { createResourceEditors } from './resource-editors.js';
 import { createStageManagerPanel } from './stage-manager-panel.js';
 import { buildCgPrompt, DEFAULT_CG_PROMPT_TEMPLATE } from './cg-orchestrator.js';
-import { escHtml, openImageLightbox, openModalDialog, closeModalDialog, bindBackdropClose } from '../ui/floor-controls.js';
+import { openImageLightbox, openModalDialog, closeModalDialog, bindBackdropClose } from '../ui/floor-controls.js';
 import { createDirectiveEditor } from './sprite/directive-editor.js';
 import { createCostumeAndMacro } from './sprite/costume-and-macro.js';
 import { createHelpModals } from './sprite/help-modals.js';
@@ -352,7 +352,6 @@ function wireWorkbenchEvents(modal) {
 
     const spriteLibrary = createSpriteLibrary({
         runtime,
-        escHtml,
         openImageLightbox,
         setWorkbenchRefImage,
         addExistingSpriteToPreview,
@@ -740,7 +739,7 @@ function wireWorkbenchEvents(modal) {
         const s = getSettings();
         const key = getPromptScopeKey();
         const sc = key !== 'global' ? s.scopedConfigs?.[key] : null;
-        const isScoped = Boolean(sc && (sc.promptTemplates || sc.takeoverPrompts));
+        const isScoped = Boolean(sc?.promptTemplates);
         const badge = modal.querySelector('#stge-wb-prompt-scope-badge');
         if (badge) { badge.classList.toggle('is-scoped', isScoped); badge.textContent = isScoped ? '已独立绑定' : '全局默认'; }
         const unbindBtn = modal.querySelector('#stge-wb-prompt-unbind');
@@ -752,7 +751,7 @@ function wireWorkbenchEvents(modal) {
         const key = runtime.resourceEditors?.scopeHelper?.populateScopeSelect
             ? runtime.resourceEditors.scopeHelper.populateScopeSelect(sel, preferredKey || sel?.value || 'global')
             : 'global';
-        const pt = key !== 'global' ? readScopedPromptTemplateEntry(s.scopedConfigs?.[key]) : null;
+        const pt = key !== 'global' ? (s.scopedConfigs?.[key]?.promptTemplates || null) : null;
         const pick = (sv, gv, dv) => (key !== 'global' && typeof sv === 'string' && sv.trim()) ? sv : ((typeof gv === 'string' && gv.trim()) ? gv : dv);
         const setEl = (q, v) => { const el = modal.querySelector(q); if (el) el.value = v; };
         setEl('#stge-wb-prompt-template', pick(pt?.directorPromptTemplate, s.directorPromptTemplate, DEFAULT_DIRECTOR_PROMPT_TEMPLATE));
@@ -829,7 +828,6 @@ function wireWorkbenchEvents(modal) {
         if (scopeKey !== 'global') {
             if (!Object.values(payload).some(v => Boolean(v && v.trim()))) {
                 runtime.resourceEditors?.scopeHelper?.unbindScopedField?.(scopeKey, 'promptTemplates');
-                runtime.resourceEditors?.scopeHelper?.unbindScopedField?.(scopeKey, 'takeoverPrompts');
             } else {
                 const scopeInfo = getChatScopeInfo(runtime?.tavernBridge?.getContext?.());
                 s.scopedConfigs = s.scopedConfigs || {};
@@ -840,7 +838,6 @@ function wireWorkbenchEvents(modal) {
                     type: scopeInfo.key === scopeKey ? scopeInfo.type : (prev.type || (scopeKey.startsWith('group:') ? 'group' : 'char')),
                     promptTemplates: payload,
                 };
-                delete nextEntry.takeoverPrompts;
                 s.scopedConfigs[scopeKey] = nextEntry;
             }
         } else {
@@ -878,7 +875,6 @@ function wireWorkbenchEvents(modal) {
             : window.confirm('确定清除当前角色/群聊的独立脚本提示词配置，并恢复跟随全局默认吗？');
         if (!ok) return;
         runtime.resourceEditors?.scopeHelper?.unbindScopedField?.(key, 'promptTemplates');
-        runtime.resourceEditors?.scopeHelper?.unbindScopedField?.(key, 'takeoverPrompts');
         const s = getSettings(); s.workbenchPromptScope = 'global'; saveSettings();
         loadPromptScopeFields('global');
         window.toastr?.info('已解除脚本提示词独立绑定，已恢复跟随全局默认', 'ST Galgame Engine');
@@ -910,7 +906,6 @@ function wireWorkbenchEvents(modal) {
         const scopeKey = getPromptScopeKey();
         if (scopeKey !== 'global') {
             runtime.resourceEditors?.scopeHelper?.unbindScopedField?.(scopeKey, 'promptTemplates');
-            runtime.resourceEditors?.scopeHelper?.unbindScopedField?.(scopeKey, 'takeoverPrompts');
             loadPromptScopeFields(scopeKey);
             window.toastr?.info('已清除当前作用域的独立脚本提示词，恢复跟随全局默认', 'ST Galgame Engine');
             return;
@@ -1411,7 +1406,7 @@ async function openWorkbench(initialTab = null) {
         }
         const initScope = getChatScopeInfo(runtime?.tavernBridge?.getContext?.());
         const initScEntry = initScope.key !== 'global' ? s.scopedConfigs?.[initScope.key] : null;
-        const hasScopedPrompt = Boolean(initScEntry && (initScEntry.promptTemplates || initScEntry.takeoverPrompts));
+        const hasScopedPrompt = Boolean(initScEntry?.promptTemplates);
         const availPromptScopes = new Set((runtime.resourceEditors?.scopeHelper?.getAvailableScopes?.() || []).map(sc => sc.key));
         const initPromptScope = (s.workbenchPromptScope && availPromptScopes.has(s.workbenchPromptScope))
             ? s.workbenchPromptScope

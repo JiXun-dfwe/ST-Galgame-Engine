@@ -1,7 +1,6 @@
 import { getChatScopeInfo, getScopedBgMappings, getScopedAudioPools, resolveTargetAudioPools as resolveScopedTargetAudioPools, isAudioTagInPool, CUE_TYPE } from '../core/constants.js';
-import { escHtml } from '../ui/floor-controls.js';
 import { parseScriptWithErrors } from '../core/script-parser.js';
-import { readBlobAsDataUrl } from '../core/utils.js';
+import { escapeHtml, readBlobAsDataUrl } from '../core/utils.js';
 import { createAudioPreview } from './editors/audio-preview.js';
 import { getStContext, getRequestHeaders } from '../core/st-context.js';
 import { stripSameOriginUrl, normalizeAudioUrlKey, extractAudioFingerprint, saveAudioTitleMeta, lookupAudioTitleMeta, fetchAudioFavoriteMeta } from './editors/audio-title-cache.js';
@@ -649,7 +648,7 @@ export function createStageManagerPanel({ getSettings, saveSettings, runtime }) 
                 btn.type = 'button';
                 btn.className = 'stge-stage-thumb-item';
                 btn.title = it.desc || '点击替换为当前 CG';
-                btn.innerHTML = `<img src="${escHtml(it.url)}" loading="lazy" alt="cg" /><span>${escHtml((it.desc || '应用').slice(0, 14))}</span>`;
+                btn.innerHTML = `<img src="${escapeHtml(it.url)}" loading="lazy" alt="cg" /><span>${escapeHtml((it.desc || '应用').slice(0, 14))}</span>`;
                 btn.addEventListener('click', async () => {
                     await applyCgUrl(modal, it.url, it.desc || null);
                     box.style.display = 'none';

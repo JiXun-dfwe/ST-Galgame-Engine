@@ -1,4 +1,3 @@
-import { getStContext } from './st-context.js';
 import { AT_DIRECTIVE_NAMES } from './constants.js';
 import { stripCueMarkup } from './script-parser.js';
 
@@ -14,27 +13,6 @@ export function isTimelinesModalOpen() {
     } catch {
         return modal.style.display === 'block';
     }
-}
-
-export function isTimelinesInstalled() {
-    if (document.getElementById('show_timeline_view')) return true;
-    const ctx = getStContext();
-    return Boolean(ctx?.SlashCommandParser?.commands?.tl);
-}
-
-export function openTimelinesModal() {
-    const btn = document.getElementById('show_timeline_view');
-    if (btn) {
-        btn.click();
-        return true;
-    }
-    const ctx = getStContext();
-    if (typeof ctx?.executeSlashCommandsWithOptions === 'function' && ctx?.SlashCommandParser?.commands?.tl) {
-        ctx.executeSlashCommandsWithOptions('/tl');
-        return true;
-    }
-    window.toastr?.info('未检测到 Timelines 插件', 'ST Galgame Engine');
-    return false;
 }
 
 /**

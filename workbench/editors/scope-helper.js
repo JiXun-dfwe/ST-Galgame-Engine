@@ -1,12 +1,11 @@
 import { getChatScopeInfo } from '../../core/constants.js';
-import { escHtml, openModalDialog, closeModalDialog, bindBackdropClose } from '../../ui/floor-controls.js';
+import { escapeHtml } from '../../core/utils.js';
+import { openModalDialog, closeModalDialog, bindBackdropClose } from '../../ui/floor-controls.js';
 
 const KIND_META = Object.freeze({
     bg: { title: '导入背景映射', field: 'bgMappings', unit: '项' },
     audio: { title: '导入音频池', field: 'audioPools', unit: '项' },
-    tts: { title: '导入语音与配色绑定', field: 'voiceBindings', unit: '项' },
     directives: { title: '导入指令库配置', field: 'customDirectives', unit: '项' },
-    takeover: { title: '导入接管预热模板', field: 'takeoverPrompts', unit: '项' },
     prompt: { title: '导入脚本提示词配置', field: 'promptTemplates', unit: '项' },
 });
 
@@ -20,7 +19,7 @@ const PROMPT_TEMPLATE_KEYS = [
     'takeoverBranchPrompt',
 ];
 
-const SCOPED_FIELDS = ['bgMappings', 'audioPools', 'voiceBindings', 'cgAlbum', 'customDirectives', 'enabledDirectives', 'directivePromptOverrides', 'takeoverPrompts', 'promptTemplates'];
+const SCOPED_FIELDS = ['bgMappings', 'audioPools', 'cgAlbum', 'customDirectives', 'enabledDirectives', 'directivePromptOverrides', 'promptTemplates'];
 
 export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onReloadBg, onReloadAudio }) {
     function getCurrentChatScope() {
@@ -45,7 +44,7 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
     function populateScopeSelect(sel, selectedKey, { extraOptions = [] } = {}) {
         if (!sel) return 'global';
         const scopes = [...extraOptions, ...getAvailableScopes()];
-        sel.innerHTML = scopes.map(sc => `<option value="${escHtml(sc.key)}">${escHtml(sc.label)}</option>`).join('');
+        sel.innerHTML = scopes.map(sc => `<option value="${escapeHtml(sc.key)}">${escapeHtml(sc.label)}</option>`).join('');
         const nextKey = scopes.some(sc => sc.key === selectedKey) ? selectedKey : (scopes[0]?.key || 'global');
         sel.value = nextKey;
         return nextKey;
@@ -63,7 +62,7 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
                 takeoverBranchPrompt: settings.takeoverBranchPrompt || '',
             };
         }
-        const pt = readScopedPromptTemplateEntry(entry);
+        const pt = entry?.promptTemplates || {};
         return {
             directorPromptTemplate: pt.directorPromptTemplate || '',
             thoughtRuleTemplate: pt.thoughtRuleTemplate || '',
@@ -87,10 +86,6 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
             for (const ch of ['bgm', 'amb', 'sfx']) n += Object.keys(pools[ch] || {}).length;
             return n;
         }
-        if (targetKind === 'tts') {
-            const vb = isGlobal ? settings?.tts?.voiceBindings : entry?.voiceBindings;
-            return vb && typeof vb === 'object' ? Object.keys(vb).length : 0;
-        }
         if (targetKind === 'directives') {
             const arr = isGlobal ? settings?.customDirectives : entry?.customDirectives;
             const ov = isGlobal ? settings?.directivePromptOverrides : entry?.directivePromptOverrides;
@@ -99,13 +94,6 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
             const ovN = ov && typeof ov === 'object' ? Object.keys(ov).length : 0;
             const hasEn = en && typeof en === 'object' && Object.keys(en).length > 0 ? 1 : 0;
             return customN + ovN + hasEn;
-        }
-        if (targetKind === 'takeover') {
-            const tp = isGlobal
-                ? { continuePrompt: settings?.takeoverContinuePrompt, branchPrompt: settings?.takeoverBranchPrompt }
-                : entry?.takeoverPrompts;
-            if (!tp || typeof tp !== 'object') return 0;
-            return (String(tp.continuePrompt || '').trim() ? 1 : 0) + (String(tp.branchPrompt || '').trim() ? 1 : 0);
         }
         if (targetKind === 'prompt') {
             const pt = readPromptTemplates(isGlobal ? settings : null, isGlobal ? null : entry);
@@ -118,9 +106,7 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
         return {
             bgCount: countKindInEntry('bg', entry),
             audioCount: countKindInEntry('audio', entry),
-            ttsCount: countKindInEntry('tts', entry),
             directivesCount: countKindInEntry('directives', entry),
-            takeoverCount: countKindInEntry('takeover', entry),
             promptCount: countKindInEntry('prompt', entry),
         };
     }
@@ -221,7 +207,7 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
         if (emptyEl) emptyEl.style.display = hasCandidates ? 'none' : 'block';
         if (formEl) formEl.style.display = hasCandidates ? 'block' : 'none';
         if (sel) {
-            sel.innerHTML = candidates.map(c => `<option value="${escHtml(c.key)}">${escHtml(c.label)}（${c.count} ${meta.unit}）</option>`).join('');
+            sel.innerHTML = candidates.map(c => `<option value="${escapeHtml(c.key)}">${escapeHtml(c.label)}（${c.count} ${meta.unit}）</option>`).join('');
         }
 
         const newConfirmBtn = confirmBtn.cloneNode(true);
@@ -261,14 +247,6 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
                 if (isDstGlobal) st.audioPools = next; else dstEntry.audioPools = next;
                 saveSettings();
                 (opts.onReload || onReloadAudio)?.(modal, curScopeKey);
-            } else if (targetKind === 'tts') {
-                st.tts = st.tts || {};
-                const src = structuredClone((srcKey === 'global' ? st.tts.voiceBindings : st.scopedConfigs?.[srcKey]?.voiceBindings) || {});
-                const cur = (isDstGlobal ? st.tts.voiceBindings : dstEntry.voiceBindings) || {};
-                const next = mode === 'replace' ? src : { ...cur, ...src };
-                if (isDstGlobal) st.tts.voiceBindings = next; else dstEntry.voiceBindings = next;
-                saveSettings();
-                opts.onReload?.(modal, curScopeKey);
             } else if (targetKind === 'directives') {
                 const src = structuredClone((srcKey === 'global' ? st.customDirectives : st.scopedConfigs?.[srcKey]?.customDirectives) || []);
                 const cur = (isDstGlobal ? st.customDirectives : dstEntry.customDirectives) || [];
@@ -301,27 +279,6 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
                 }
                 saveSettings();
                 opts.onReload?.(modal, curScopeKey);
-            } else if (targetKind === 'takeover') {
-                const src = srcKey === 'global'
-                    ? { continuePrompt: st.takeoverContinuePrompt || '', branchPrompt: st.takeoverBranchPrompt || '' }
-                    : structuredClone(st.scopedConfigs?.[srcKey]?.takeoverPrompts || { continuePrompt: '', branchPrompt: '' });
-                const cur = isDstGlobal
-                    ? { continuePrompt: st.takeoverContinuePrompt || '', branchPrompt: st.takeoverBranchPrompt || '' }
-                    : (dstEntry.takeoverPrompts || { continuePrompt: '', branchPrompt: '' });
-                const next = mode === 'replace'
-                    ? { continuePrompt: src.continuePrompt || '', branchPrompt: src.branchPrompt || '' }
-                    : {
-                        continuePrompt: src.continuePrompt?.trim() ? src.continuePrompt : (cur.continuePrompt || ''),
-                        branchPrompt: src.branchPrompt?.trim() ? src.branchPrompt : (cur.branchPrompt || ''),
-                    };
-                if (isDstGlobal) {
-                    st.takeoverContinuePrompt = next.continuePrompt;
-                    st.takeoverBranchPrompt = next.branchPrompt;
-                } else {
-                    dstEntry.takeoverPrompts = next;
-                }
-                saveSettings();
-                opts.onReload?.(modal, curScopeKey);
             } else if (targetKind === 'prompt') {
                 const src = readPromptTemplates(srcKey === 'global' ? st : null, srcKey === 'global' ? null : st.scopedConfigs?.[srcKey]);
                 const cur = readPromptTemplates(isDstGlobal ? st : null, isDstGlobal ? null : dstEntry);
@@ -342,7 +299,6 @@ export function createScopeHelper({ getSettings, saveSettings, tavernBridge, onR
                     st.takeoverBranchPrompt = next.takeoverBranchPrompt;
                 } else {
                     dstEntry.promptTemplates = next;
-                    delete dstEntry.takeoverPrompts;
                 }
                 saveSettings();
                 opts.onReload?.(modal, curScopeKey);

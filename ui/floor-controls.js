@@ -5,7 +5,6 @@ import { openBranchTreeModal } from './branch-tree-modal.js';
 import { Popup } from '../../../../popup.js';
 import { escapeHtml, scrollMessageIntoChat } from '../core/utils.js';
 
-export const escHtml = escapeHtml;
 
 export function openImageLightbox(src, title = '') {
     let lb = document.getElementById('stge-img-lightbox');
@@ -495,16 +494,16 @@ function openFloorLogModal(messageIndex) {
                 ? 'fa-circle-notch'
                 : (ttsState === 'playing' ? 'fa-volume-high' : 'fa-bullhorn');
             const titleText = TTS_STATE_TITLES[ttsState] || TTS_STATE_TITLES.idle;
-            parts.push(`<span class="mes_button stge-tts-horn stge-log-voice fa-solid ${iconCls}" data-floor-idx="${floorIdx}" data-log-idx="${idx}" data-tts-key="${escHtml(ttsKey)}" data-tts-state="${ttsState}" title="${escHtml(titleText)}"></span>`);
+            parts.push(`<span class="mes_button stge-tts-horn stge-log-voice fa-solid ${iconCls}" data-floor-idx="${floorIdx}" data-log-idx="${idx}" data-tts-key="${escapeHtml(ttsKey)}" data-tts-state="${ttsState}" title="${escapeHtml(titleText)}"></span>`);
         }
         for (const cg of (cue._cgCues || [])) {
             const cgUrl = resolveCgUrlForCue(cg, floorIdx);
             const charsStr = (cg.chars || []).filter(Boolean).join(', ');
             const cap = [charsStr, cg.desc].filter(Boolean).join(' — ');
             if (cgUrl) {
-                parts.push(`<span class="stge-log-cg-chip" data-cg-url="${escHtml(cgUrl)}" data-cg-cap="${escHtml(cap)}" title="点击放大查看剧情 CG：${escHtml(cap)}"><i class="fa-solid fa-image"></i><span>剧情 CG</span><i class="fa-solid fa-magnifying-glass-plus"></i></span>`);
+                parts.push(`<span class="stge-log-cg-chip" data-cg-url="${escapeHtml(cgUrl)}" data-cg-cap="${escapeHtml(cap)}" title="点击放大查看剧情 CG：${escapeHtml(cap)}"><i class="fa-solid fa-image"></i><span>剧情 CG</span><i class="fa-solid fa-magnifying-glass-plus"></i></span>`);
             } else {
-                parts.push(`<span class="stge-log-cg-chip is-missing" data-cg-cap="${escHtml(cap)}" title="此处有剧情 CG 触发：${escHtml(cap)}（尚未生成或已删除）"><i class="fa-solid fa-image"></i><span>CG (未收录)</span></span>`);
+                parts.push(`<span class="stge-log-cg-chip is-missing" data-cg-cap="${escapeHtml(cap)}" title="此处有剧情 CG 触发：${escapeHtml(cap)}（尚未生成或已删除）"><i class="fa-solid fa-image"></i><span>CG (未收录)</span></span>`);
             }
         }
         for (const ac of (cue._audioCues || [])) {
@@ -514,7 +513,7 @@ function openFloorLogModal(messageIndex) {
             const durStr = meta?.duration ? ` (${meta.duration.toFixed(1)}s)` : '';
             const titleText = meta ? `${ac.type.toUpperCase()}: ${meta.name}${durStr}（点击重听）` : `${ac.type.toUpperCase()}: ${ac.tag}（点击重听）`;
             const fav = isTagInPool(ac.type, ac.tag);
-            parts.push(`<span class="stge-log-audio-chip" data-audio-type="${escHtml(ac.type)}" data-audio-tag="${escHtml(ac.tag)}"><span class="stge-log-audio-play" title="${escHtml(titleText)}"><i class="fa-solid ${icon}"></i><span>${escHtml(ac.tag)}</span></span><i class="fa-solid fa-star stge-log-audio-fav ${fav ? 'is-fav' : ''}" title="${fav ? '已收藏到标签池' : '收藏并添加到标签池'}"></i><i class="fa-solid fa-rotate-right stge-log-audio-refresh" title="换一条并重听"></i></span>`);
+            parts.push(`<span class="stge-log-audio-chip" data-audio-type="${escapeHtml(ac.type)}" data-audio-tag="${escapeHtml(ac.tag)}"><span class="stge-log-audio-play" title="${escapeHtml(titleText)}"><i class="fa-solid ${icon}"></i><span>${escapeHtml(ac.tag)}</span></span><i class="fa-solid fa-star stge-log-audio-fav ${fav ? 'is-fav' : ''}" title="${fav ? '已收藏到标签池' : '收藏并添加到标签池'}"></i><i class="fa-solid fa-rotate-right stge-log-audio-refresh" title="换一条并重听"></i></span>`);
         }
         return parts.length ? `<span class="stge-log-line-actions">${parts.join('')}</span>` : '';
     };
@@ -555,25 +554,25 @@ function openFloorLogModal(messageIndex) {
         return blocks.map((blk) => {
             if (blk.type === 'spoken') {
                 const avatarInfo = blk.speaker ? runtime.tavernBridge?.getSpeakerAvatarUrl?.(blk.speaker) : null;
-                const initial = escHtml((blk.speaker || '?').slice(0, 1));
+                const initial = escapeHtml((blk.speaker || '?').slice(0, 1));
                 const avatarHtml = avatarInfo?.avatarUrl
-                    ? `<div class="stge-log-pfp"><img src="${escHtml(avatarInfo.avatarUrl)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span class="stge-log-pfp-char" style="display:none;">${initial}</span></div>`
+                    ? `<div class="stge-log-pfp"><img src="${escapeHtml(avatarInfo.avatarUrl)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span class="stge-log-pfp-char" style="display:none;">${initial}</span></div>`
                     : `<div class="stge-log-pfp"><span class="stge-log-pfp-char">${initial}</span></div>`;
                 const linesHtml = blk.items.map(({ idx, cue }) => {
                     const actions = renderLineActionsHtml(cue, floorIdx, idx);
                     const attrs = `data-floor-idx="${floorIdx}" data-log-idx="${idx}" title="点击跳转至此句"`;
                     return cue.type === 'thought'
-                        ? `<div class="stge-log-line is-thought is-jumpable" ${attrs}><span class="stge-log-thought">（${escHtml(cue.text)}）</span>${actions}</div>`
-                        : `<div class="stge-log-line is-jumpable" ${attrs}><span class="stge-log-quote">「${escHtml(cue.text)}」</span>${actions}</div>`;
+                        ? `<div class="stge-log-line is-thought is-jumpable" ${attrs}><span class="stge-log-thought">（${escapeHtml(cue.text)}）</span>${actions}</div>`
+                        : `<div class="stge-log-line is-jumpable" ${attrs}><span class="stge-log-quote">「${escapeHtml(cue.text)}」</span>${actions}</div>`;
                 }).join('');
-                return `<div class="stge-log-entry is-dialogue">${avatarHtml}<div class="stge-log-content"><div class="stge-log-name">${escHtml(blk.speaker)}</div><div class="stge-log-lines">${linesHtml}</div></div></div>`;
+                return `<div class="stge-log-entry is-dialogue">${avatarHtml}<div class="stge-log-content"><div class="stge-log-name">${escapeHtml(blk.speaker)}</div><div class="stge-log-lines">${linesHtml}</div></div></div>`;
             }
             const narHtml = blk.items.map(({ idx, cue }) => {
                 const actions = renderLineActionsHtml(cue, floorIdx, idx);
                 const attrs = `data-floor-idx="${floorIdx}" data-log-idx="${idx}" title="点击跳转至此句"`;
                 return cue.type === 'thought'
-                    ? `<div class="stge-log-narration-line is-thought is-jumpable" ${attrs}><span class="stge-log-thought">（${escHtml(cue.text)}）</span>${actions}</div>`
-                    : `<div class="stge-log-narration-line is-jumpable" ${attrs}><span>${escHtml(cue.text)}</span>${actions}</div>`;
+                    ? `<div class="stge-log-narration-line is-thought is-jumpable" ${attrs}><span class="stge-log-thought">（${escapeHtml(cue.text)}）</span>${actions}</div>`
+                    : `<div class="stge-log-narration-line is-jumpable" ${attrs}><span>${escapeHtml(cue.text)}</span>${actions}</div>`;
             }).join('');
             return `<div class="stge-log-entry ${blk.type === 'thought' ? 'is-thought' : 'is-narration'}">${narHtml}</div>`;
         }).join('');
@@ -586,15 +585,15 @@ function openFloorLogModal(messageIndex) {
             if (!cleanUser) return '';
             const userName = msg.name || ctx.name1 || '你';
             const userAvatarUrl = resolveUserAvatarUrl(floorIdx, userName);
-            const initial = escHtml(userName.slice(0, 1));
+            const initial = escapeHtml(userName.slice(0, 1));
             const avatarHtml = userAvatarUrl
-                ? `<div class="stge-log-pfp"><img src="${escHtml(userAvatarUrl)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span class="stge-log-pfp-char" style="display:none;">${initial}</span></div>`
+                ? `<div class="stge-log-pfp"><img src="${escapeHtml(userAvatarUrl)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span class="stge-log-pfp-char" style="display:none;">${initial}</span></div>`
                 : `<div class="stge-log-pfp"><span class="stge-log-pfp-char">${initial}</span></div>`;
             const isCurrentUser = floorIdx === messageIndex;
             const userSepHtml = showDivider
                 ? `<div class="stge-log-floor-sep is-user-floor ${isCurrentUser ? 'is-current' : ''}" data-floor="${floorIdx}"><span>第 ${floorIdx} 楼${isCurrentUser ? ' · 当前' : ''}</span></div>`
                 : '';
-            return `<div class="stge-log-floor-block" data-floor-block="${floorIdx}">${userSepHtml}<div class="stge-log-entry is-dialogue is-user-entry">${avatarHtml}<div class="stge-log-content"><div class="stge-log-name">${escHtml(userName)}</div><div class="stge-log-lines"><div class="stge-log-line"><span>${escHtml(cleanUser)}</span></div></div></div></div></div>`;
+            return `<div class="stge-log-floor-block" data-floor-block="${floorIdx}">${userSepHtml}<div class="stge-log-entry is-dialogue is-user-entry">${avatarHtml}<div class="stge-log-content"><div class="stge-log-name">${escapeHtml(userName)}</div><div class="stge-log-lines"><div class="stge-log-line"><span>${escapeHtml(cleanUser)}</span></div></div></div></div></div>`;
         }
         const lines = extractLinesForFloor(floorIdx);
         if (!lines.length) return '';
@@ -755,7 +754,7 @@ function openFloorLogModal(messageIndex) {
                 const cue = floorLineMap.get(targetIdx)?.[logIdx];
                 const preview = String(cue?.text || '').trim();
                 const shortPreview = preview.length > 42 ? `${preview.slice(0, 42)}…` : preview;
-                const msgHtml = `确定要跳转到第 ${targetIdx} 楼的这一句吗？${shortPreview ? `<div style="margin-top:8px;opacity:0.85;font-size:0.9em;">「${escHtml(shortPreview)}」</div>` : ''}`;
+                const msgHtml = `确定要跳转到第 ${targetIdx} 楼的这一句吗？${shortPreview ? `<div style="margin-top:8px;opacity:0.85;font-size:0.9em;">「${escapeHtml(shortPreview)}」</div>` : ''}`;
                 const confirmed = Popup?.show?.confirm
                     ? await Popup.show.confirm('跳转剧情', msgHtml)
                     : window.confirm(`确定要跳转到第 ${targetIdx} 楼的这一句吗？${shortPreview ? `\n「${shortPreview}」` : ''}`);
