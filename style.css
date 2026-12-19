@@ -4829,9 +4829,8 @@ dialog.stge-sub-modal::backdrop {
 }
 .stge-sprite-search-thumb {
     width: 100%;
-    aspect-ratio: 3 / 4;
-    object-fit: cover;
-    object-position: center top;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
     border-radius: 4px;
     cursor: zoom-in;
     background: #111;

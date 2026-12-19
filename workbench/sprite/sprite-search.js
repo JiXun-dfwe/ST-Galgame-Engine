@@ -1,22 +1,8 @@
 import {
     searchPictures,
     fetchPictureAsBlob,
-    isBooruProvider,
     normalizePictureProvider,
 } from '../editors/picture-search.js';
-
-export function buildSpriteSearchQuery(rawQuery, provider, soloSimpleBg = true) {
-    const base = String(rawQuery || '').trim();
-    if (!base) return '';
-    if (!soloSimpleBg || !isBooruProvider(provider)) return base;
-    const tokens = new Set(base.toLowerCase().split(/\s+/).filter(Boolean));
-    const extras = [];
-    if (!tokens.has('solo')) extras.push('solo');
-    if (!tokens.has('simple_background') && !tokens.has('white_background') && !tokens.has('transparent_background')) {
-        extras.push('simple_background');
-    }
-    return extras.length ? `${base} ${extras.join(' ')}` : base;
-}
 
 export function createSpriteSearch({
     runtime,
@@ -40,33 +26,21 @@ export function createSpriteSearch({
         if (el) el.textContent = countText;
     }
 
-    function syncSoloCheckboxState(modal) {
-        const provSel = modal.querySelector('#stge-wb-pic-provider');
-        const soloWrap = modal.querySelector('.stge-sprite-pic-check');
-        if (!provSel || !soloWrap) return;
-        const booru = isBooruProvider(provSel.value);
-        soloWrap.style.opacity = booru ? '1' : '0.45';
-        soloWrap.title = booru
-            ? 'Booru 图源自动附加 solo simple_background 过滤'
-            : '仅 Booru 图源支持单人纯背标签过滤';
-    }
-
     async function runSearch(modal, targetPage = 1) {
         const queryInput = modal.querySelector('#stge-wb-pic-query');
         const provSel = modal.querySelector('#stge-wb-pic-provider');
-        const soloChk = modal.querySelector('#stge-wb-pic-solo');
         const gridWrap = modal.querySelector('#stge-wb-search-grid');
         if (!queryInput || !gridWrap) return;
 
         const rawQ = queryInput.value.trim();
         if (!rawQ) {
-            window.toastr?.info('请输入英文角色特征标签（如 1girl silver_hair）', 'ST Galgame Engine');
+            window.toastr?.info('请输入英文搜索关键词（如 school_uniform）', 'ST Galgame Engine');
             queryInput.focus();
             return;
         }
 
         const provider = normalizePictureProvider(provSel?.value, 'safebooru');
-        const finalQuery = buildSpriteSearchQuery(rawQ, provider, soloChk?.checked !== false);
+        const finalQuery = rawQ;
         const page = Math.max(1, Number(targetPage) || 1);
 
         if (state.abortController) {
@@ -84,8 +58,11 @@ export function createSpriteSearch({
                 q: finalQuery,
                 page,
                 emptyOnly: false,
-                categories: provider === 'wallhaven' ? '010' : undefined,
-                sorting: provider === 'wallhaven' ? 'favorites' : undefined,
+                orientation: 'any',
+                rating: 'all',
+                categories: provider === 'wallhaven' ? '111' : undefined,
+                ratios: provider === 'wallhaven' ? 'all' : undefined,
+                sorting: provider === 'wallhaven' ? 'relevance' : undefined,
                 signal: state.abortController.signal,
             });
             state.page = res.page;
@@ -94,7 +71,7 @@ export function createSpriteSearch({
 
             if (!res.results.length) {
                 updateSearchCount(modal, '(0)');
-                gridWrap.innerHTML = '<div class="stge-empty">未找到匹配图片，可尝试更换英文标签、切换图源或取消勾选「单人纯背」</div>';
+                gridWrap.innerHTML = '<div class="stge-empty">未找到匹配图片，可尝试更换英文关键词或切换图源</div>';
                 return;
             }
 
@@ -201,7 +178,7 @@ export function createSpriteSearch({
 
         gridWrap.appendChild(grid);
 
-        if (res.lastPage > 1 || res.page > 1) {
+        if (res.hasMore || res.lastPage > 1 || res.page > 1) {
             const pager = document.createElement('div');
             pager.className = 'stge-sprite-search-pager';
 
@@ -222,7 +199,7 @@ export function createSpriteSearch({
             nextBtn.type = 'button';
             nextBtn.className = 'menu_button';
             nextBtn.textContent = '下一页';
-            nextBtn.disabled = res.page >= res.lastPage;
+            nextBtn.disabled = !res.hasMore && res.page >= res.lastPage;
             nextBtn.addEventListener('click', () => runSearch(modal, res.page + 1));
 
             pager.append(prevBtn, info, nextBtn);
@@ -233,8 +210,6 @@ export function createSpriteSearch({
     function bindSpriteSearchEvents(modal) {
         const goBtn = modal.querySelector('#stge-wb-pic-go');
         const queryInput = modal.querySelector('#stge-wb-pic-query');
-        const provSel = modal.querySelector('#stge-wb-pic-provider');
-        syncSoloCheckboxState(modal);
         goBtn?.addEventListener('click', () => runSearch(modal, 1));
         queryInput?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
@@ -242,7 +217,6 @@ export function createSpriteSearch({
                 runSearch(modal, 1);
             }
         });
-        provSel?.addEventListener('change', () => syncSoloCheckboxState(modal));
     }
 
     return {

@@ -32,6 +32,8 @@ export async function searchPictures({
     q = '',
     page = 1,
     emptyOnly = false,
+    orientation,
+    rating,
     categories,
     ratios,
     sorting,
@@ -46,6 +48,8 @@ export async function searchPictures({
         page: String(pageNum),
         emptyOnly: emptyOnly ? '1' : '0',
     });
+    if (orientation) params.set('orientation', String(orientation));
+    if (rating) params.set('rating', String(rating));
     if (prov === 'wallhaven') {
         if (categories) params.set('categories', String(categories));
         if (ratios) params.set('ratios', String(ratios));
@@ -71,6 +75,7 @@ export async function searchPictures({
         page: curPage,
         lastPage,
         total,
+        hasMore: Boolean(data.hasMore || curPage < lastPage),
         results,
     };
 }
