@@ -298,7 +298,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('vpan', '垂直平移方向', { values: 'up/down/center', kw: true }),
             p('focus', '镜头自动聚焦指定角色', { values: '角色名', kw: true }),
             p('dutch', '荷兰角倾斜', { values: 'left/right/off', kw: true }),
-            p('motion', '缓慢持续推拉运镜', { values: 'slow_push/slow_pull', kw: true }),
+            p('motion', '运镜曲线（缓推/缓拉/希区柯克变焦/急推追焦）', { values: 'slow_push/slow_pull/dolly_zoom/snap_in', kw: true }),
         ],
         inline: true, lines: true, promptMode: 'toggle',
         aliases: ['镜头', '运镜', '推镜'],

@@ -43,6 +43,12 @@ describe('core/constants', () => {
         const cam = parseCameraDirective(['1.65', 'left']);
         assert.equal(cam.zoom, 1.6);
         assert.equal(cam.pan, 'left');
+        const dolly = parseCameraDirective(['motion=dolly_zoom']);
+        assert.equal(dolly.motion, 'dolly_zoom');
+        assert.equal(dolly.zoom, 1.32);
+        const snap = parseCameraDirective(['snap_in', '1.45']);
+        assert.equal(snap.motion, 'snap_in');
+        assert.equal(snap.zoom, 1.45);
     });
 
     it('resolves and creates scoped audio pools with channel mapping', () => {

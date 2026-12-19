@@ -181,7 +181,7 @@ export function parseCameraDirective(args = []) {
         }
         if (/^(focus|聚焦|特写角色|对准)$/.test(tok)) {
             const candidate = rawTokens[i + 1];
-            if (candidate && !/^(zoom|pan|dutch|tilt|slow_push|slow_pull|left|right|up|down|top|bottom|upper|lower|face|legs|center|\d+(\.\d+)?x?)$/i.test(candidate)) {
+            if (candidate && !/^(zoom|pan|dutch|tilt|slow_push|slow_pull|dolly_zoom|dolly|vertigo|snap_in|snap|snap_zoom|left|right|up|down|top|bottom|upper|lower|face|legs|center|\d+(\.\d+)?x?)$/i.test(candidate)) {
                 focusSpeaker = candidate;
                 i++;
             }
@@ -198,6 +198,8 @@ export function parseCameraDirective(args = []) {
         }
         if (/^(slow_push|slowin|缓推|慢推)$/.test(tok)) { motion = 'slow_push'; zoom = zoom ?? 1.16; continue; }
         if (/^(slow_pull|slowout|缓拉|慢拉)$/.test(tok)) { motion = 'slow_pull'; zoom = 1.0; pan = 'center'; vpan = 'center'; continue; }
+        if (/^(dolly_zoom|dolly|vertigo|希区柯克|眩晕变焦|滑动变焦)$/.test(tok)) { motion = 'dolly_zoom'; zoom = zoom ?? 1.32; continue; }
+        if (/^(snap_in|snap|snap_zoom|急推|快推|追焦)$/.test(tok)) { motion = 'snap_in'; zoom = zoom ?? 1.32; continue; }
         if (/^(zoom_in|in|push|特写|拉近|推进)$/.test(tok)) { zoom = 1.18; continue; }
         if (/^(zoom_out|out|pull|wide|拉远|全景)$/.test(tok)) { zoom = 1.0; pan = 'center'; vpan = 'center'; continue; }
         if (/^(left|l|左|左侧|向左)$/.test(tok)) { pan = 'left'; continue; }

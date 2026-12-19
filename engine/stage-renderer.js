@@ -315,20 +315,61 @@ export class StageRenderer {
 
         const root = document.documentElement;
         const isSlow = motion === 'slow_push' || motion === 'slow_pull';
+        const isDolly = motion === 'dolly_zoom';
+        const isSnap = motion === 'snap_in';
         document.body.classList.toggle('stge-camera-slow', isSlow);
+        document.body.classList.toggle('stge-camera-dolly', isDolly);
+        document.body.classList.toggle('stge-camera-snap', isSnap);
+        if (this._cameraRackTimer) {
+            clearTimeout(this._cameraRackTimer);
+            this._cameraRackTimer = null;
+        }
+        document.body.classList.remove('stge-camera-rack');
+
         if (isDefault) {
+            this._cameraAutoBlur = 0;
             document.body.classList.remove('stge-camera-active');
             root.style.removeProperty('--stge-cam-scale');
             root.style.removeProperty('--stge-cam-x');
             root.style.removeProperty('--stge-cam-y');
             root.style.removeProperty('--stge-cam-rot');
+            root.style.removeProperty('--stge-cam-bg-scale');
+            root.style.removeProperty('--stge-cam-bg-x');
+            root.style.removeProperty('--stge-cam-bg-y');
         } else {
+            const zoomDelta = Math.max(0, clampedZoom - 1);
+            const fgScale = isDolly ? Math.max(0.95, Number((1 - zoomDelta * 0.12).toFixed(3))) : clampedZoom;
+            const bgScale = isDolly
+                ? Math.min(1.65, Number((1 + zoomDelta * 1.35).toFixed(3)))
+                : Number((1 + zoomDelta * 0.72).toFixed(3));
+            const bgMaxPanX = Math.min(8, Math.max(0, ((bgScale - 1) / (2 * bgScale)) * 100 * 0.85));
+            const bgMaxPanY = Math.min(14, Math.max(0, ((bgScale - 1) / (2 * bgScale)) * 100 * 1.25));
+            const bgPanX = Math.max(-bgMaxPanX, Math.min(bgMaxPanX, clampedPanX * 0.62));
+            const bgPanY = Math.max(-bgMaxPanY, Math.min(bgMaxPanY, clampedPanY * 0.62));
+
+            this._cameraAutoBlur = isDolly
+                ? Number(Math.min(5, Math.max(0, (bgScale - 1.05) * 7)).toFixed(2))
+                : (clampedZoom > 1.12 ? Number(Math.min(4.5, (clampedZoom - 1.12) * 7.5).toFixed(2)) : 0);
+
             document.body.classList.add('stge-camera-active');
-            root.style.setProperty('--stge-cam-scale', String(clampedZoom));
+            root.style.setProperty('--stge-cam-scale', String(fgScale));
             root.style.setProperty('--stge-cam-x', `${clampedPanX.toFixed(2)}%`);
             root.style.setProperty('--stge-cam-y', `${clampedPanY.toFixed(2)}%`);
             root.style.setProperty('--stge-cam-rot', `${clampedDutch.toFixed(2)}deg`);
+            root.style.setProperty('--stge-cam-bg-scale', String(bgScale));
+            root.style.setProperty('--stge-cam-bg-x', `${bgPanX.toFixed(2)}%`);
+            root.style.setProperty('--stge-cam-bg-y', `${bgPanY.toFixed(2)}%`);
+
+            if (isSnap) {
+                void document.body.offsetWidth;
+                document.body.classList.add('stge-camera-rack');
+                this._cameraRackTimer = setTimeout(() => {
+                    document.body.classList.remove('stge-camera-rack');
+                    this._cameraRackTimer = null;
+                }, 280);
+            }
         }
+        this._syncBgBlur();
     }
 
     resetCamera() {
@@ -950,9 +991,8 @@ export class StageRenderer {
         document.body.classList.add('stge-spotlight-active');
     }
 
-    setBgBlur(strength = 0) {
-        const px = Math.max(0, Math.min(24, Number(strength) || 0));
-        this._activeBgBlur = px;
+    _syncBgBlur() {
+        const px = Math.max(this._activeBgBlur || 0, this._cameraAutoBlur || 0);
         if (px <= 0) {
             document.body.classList.remove('stge-bg-blur-active');
             document.body.style.removeProperty('--stge-bg-blur');
@@ -960,6 +1000,11 @@ export class StageRenderer {
         }
         document.body.style.setProperty('--stge-bg-blur', `${px}px`);
         document.body.classList.add('stge-bg-blur-active');
+    }
+
+    setBgBlur(strength = 0) {
+        this._activeBgBlur = Math.max(0, Math.min(24, Number(strength) || 0));
+        this._syncBgBlur();
     }
 
     setParallax(strength = 0) {

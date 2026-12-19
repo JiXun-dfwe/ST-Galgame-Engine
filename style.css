@@ -1388,14 +1388,50 @@ body.stge-enabled.stge-camera-slow .expression-holder {
         rotate 6.2s cubic-bezier(0.22, 1, 0.36, 1),
         filter 0.65s ease;
 }
+body.stge-enabled.stge-camera-dolly #bg1,
+body.stge-enabled.stge-camera-dolly .stge-bg-buffer,
+body.stge-enabled.stge-camera-dolly #prome-stage,
+body.stge-enabled.stge-camera-dolly #expression-holder,
+body.stge-enabled.stge-camera-dolly .expression-holder {
+    transition:
+        scale 2.4s cubic-bezier(0.25, 0.8, 0.25, 1),
+        translate 2.4s cubic-bezier(0.25, 0.8, 0.25, 1),
+        rotate 2.4s cubic-bezier(0.25, 0.8, 0.25, 1),
+        filter 1.6s ease;
+}
+body.stge-enabled.stge-camera-snap #bg1,
+body.stge-enabled.stge-camera-snap .stge-bg-buffer,
+body.stge-enabled.stge-camera-snap #prome-stage,
+body.stge-enabled.stge-camera-snap #expression-holder,
+body.stge-enabled.stge-camera-snap .expression-holder {
+    transition:
+        scale 0.42s cubic-bezier(0.18, 1.08, 0.32, 1),
+        translate 0.42s cubic-bezier(0.18, 1.08, 0.32, 1),
+        rotate 0.42s cubic-bezier(0.18, 1.08, 0.32, 1),
+        filter 0.3s ease;
+}
 body.stge-enabled.stge-camera-active #bg1,
-body.stge-enabled.stge-camera-active .stge-bg-buffer,
+body.stge-enabled.stge-camera-active .stge-bg-buffer {
+    scale: var(--stge-cam-bg-scale, var(--stge-cam-scale, 1));
+    translate: var(--stge-cam-bg-x, var(--stge-cam-x, 0%)) var(--stge-cam-bg-y, var(--stge-cam-y, 0%));
+    rotate: var(--stge-cam-rot, 0deg);
+}
 body.stge-enabled.stge-camera-active #prome-stage,
 body.stge-enabled.stge-camera-active #expression-holder,
 body.stge-enabled.stge-camera-active .expression-holder {
     scale: var(--stge-cam-scale, 1);
     translate: var(--stge-cam-x, 0%) var(--stge-cam-y, 0%);
     rotate: var(--stge-cam-rot, 0deg);
+}
+@keyframes stgeCameraFocusRack {
+    0% { filter: blur(0px); }
+    35% { filter: blur(1.6px); }
+    100% { filter: blur(0px); }
+}
+body.stge-enabled.stge-camera-rack #prome-stage,
+body.stge-enabled.stge-camera-rack #expression-holder,
+body.stge-enabled.stge-camera-rack .expression-holder {
+    animation: stgeCameraFocusRack 0.26s ease-out;
 }
 
 /* Silhouette / Mystery Figure Mode */
