@@ -366,6 +366,25 @@ function wireWorkbenchEvents(modal) {
 
     // Prevent dragged images inside workbench from bubbling to SillyTavern's character card PNG importer
     const refPreviewBox = modal.querySelector('.stge-ref-preview-box');
+    const handleDroppedImageUrl = async (url, pixivId = '') => {
+        try {
+            let targetUrl = url;
+            if (pixivId) {
+                const pr = await fetch(`/api/plugins/pixiv-proxy/illust/${encodeURIComponent(pixivId)}/pages`);
+                const pd = await pr.json().catch(() => null);
+                const first = Array.isArray(pd?.pages) ? pd.pages[0] : null;
+                const rawUrl = first?.urls?.original || first?.urls?.regular || first?.urls?.small || '';
+                if (rawUrl) targetUrl = `/api/plugins/pixiv-proxy/img?url=${encodeURIComponent(rawUrl)}`;
+            }
+            const resp = await fetch(targetUrl);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const dataUrl = await readBlobAsDataUrl(await resp.blob(), '读取图片失败');
+            setWorkbenchRefImage(modal, dataUrl);
+            window.toastr?.success('已载入拖入的图片', 'ST Galgame Engine');
+        } catch (err) {
+            window.toastr?.error(`载入拖入图片失败: ${err.message}`, 'ST Galgame Engine');
+        }
+    };
     const handleDroppedImageFile = (file) => {
         if (!file || !file.type?.startsWith('image/')) {
             window.toastr?.warning('请拖入图片文件', 'ST Galgame Engine');
@@ -400,7 +419,11 @@ function wireWorkbenchEvents(modal) {
             e.stopPropagation();
             refPreviewBox.classList.remove('is-dragover');
             const file = e.dataTransfer?.files?.[0];
-            if (file) handleDroppedImageFile(file);
+            if (file) { handleDroppedImageFile(file); return; }
+            const uri = (e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text/plain') || '').trim();
+            if (uri && (uri.startsWith('/') || uri.startsWith('http'))) {
+                handleDroppedImageUrl(uri, e.dataTransfer?.getData('application/x-stge-pixiv-id') || '');
+            }
         });
     }
 
@@ -415,6 +438,11 @@ function wireWorkbenchEvents(modal) {
         const file = e.dataTransfer?.files?.[0];
         if (file && file.type?.startsWith('image/')) {
             handleDroppedImageFile(file);
+            return;
+        }
+        const uri = (e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text/plain') || '').trim();
+        if (uri && (uri.startsWith('/') || uri.startsWith('http'))) {
+            handleDroppedImageUrl(uri, e.dataTransfer?.getData('application/x-stge-pixiv-id') || '');
         }
     });
 

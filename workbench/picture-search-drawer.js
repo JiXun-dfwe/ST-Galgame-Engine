@@ -265,7 +265,17 @@ export function createPictureSearchDrawer({ getSettings, saveSettings, runtime }
             img.src = item.resolvedThumb;
             img.alt = item.title || String(item.id);
             img.loading = 'lazy';
-            img.title = '点击查看大图';
+            img.draggable = true;
+            img.title = '点击查看大图，或拖拽图片到工作台上传';
+            img.addEventListener('dragstart', (e) => {
+                const dragUrl = item.resolvedStream || item.resolvedThumb;
+                if (e.dataTransfer) {
+                    e.dataTransfer.setData('text/uri-list', dragUrl);
+                    e.dataTransfer.setData('text/plain', dragUrl);
+                    if (item.provider === 'pixiv') e.dataTransfer.setData('application/x-stge-pixiv-id', String(item.id));
+                    e.dataTransfer.effectAllowed = 'copy';
+                }
+            });
             img.addEventListener('click', async () => {
                 const fullUrl = await resolvePictureFullUrl(item);
                 const cap = item.title
@@ -280,64 +290,8 @@ export function createPictureSearchDrawer({ getSettings, saveSettings, runtime }
             const rightMeta = item.pageCount > 1 ? `${item.pageCount}P` : (item.favorites ? `★ ${item.favorites}` : '');
             meta.innerHTML = `<span class="stge-pic-meta-left" title="${escapeHtml(item.title || leftMeta)}">${escapeHtml(leftMeta)}</span><span>${escapeHtml(rightMeta)}</span>`;
 
-            const row1 = document.createElement('div');
-            row1.className = 'stge-pic-actions';
-
-            const btnSpriteRef = document.createElement('button');
-            btnSpriteRef.type = 'button';
-            btnSpriteRef.className = 'menu_button';
-            btnSpriteRef.title = '设为立绘工作台基准图';
-            btnSpriteRef.innerHTML = '<i class="fa-solid fa-user"></i> 基准图';
-            btnSpriteRef.addEventListener('click', withBusy(btnSpriteRef, async () => {
-                const fullUrl = await resolvePictureFullUrl(item);
-                const blob = await fetchPictureAsBlob(fullUrl);
-                const dataUrl = await readBlobAsDataUrl(blob, '读取图片失败');
-                await runtime.spriteWorkbench?.setRefImageFromDataUrl?.(dataUrl);
-                window.toastr?.success(`已设为立绘基准图 (${res.providerLabel} #${item.id})`, 'ST Galgame Engine');
-            }));
-
-            const btnPreview = document.createElement('button');
-            btnPreview.type = 'button';
-            btnPreview.className = 'menu_button';
-            btnPreview.title = '送到立绘「差分预览」以去背或入库';
-            btnPreview.innerHTML = '<i class="fa-solid fa-share-from-square"></i> 送预览';
-            btnPreview.addEventListener('click', withBusy(btnPreview, async () => {
-                const fullUrl = await resolvePictureFullUrl(item);
-                const blob = await fetchPictureAsBlob(fullUrl);
-                const dataUrl = await readBlobAsDataUrl(blob, '读取图片失败');
-                const safeId = String(item.id).replace(/[^a-zA-Z0-9_-]/g, '');
-                await runtime.spriteWorkbench?.addSpriteToPreview?.({
-                    dataUrl,
-                    blob,
-                    spriteNameHint: `${res.provider}_${safeId}`,
-                    status: '搜图导入',
-                });
-                window.toastr?.success(`已送到差分预览 (${res.providerLabel} #${item.id})`, 'ST Galgame Engine');
-            }));
-
-            const btnDl = document.createElement('button');
-            btnDl.type = 'button';
-            btnDl.className = 'menu_button stge-pic-icon-btn';
-            btnDl.title = '下载原图';
-            btnDl.innerHTML = '<i class="fa-solid fa-download"></i>';
-            btnDl.addEventListener('click', withBusy(btnDl, async () => {
-                const fullUrl = await resolvePictureFullUrl(item);
-                const resp = await fetch(fullUrl, { headers: getRequestHeaders() });
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                const blobUrl = URL.createObjectURL(await resp.blob());
-                const a = document.createElement('a');
-                a.href = blobUrl;
-                a.download = `${res.provider}_${item.id}.${item.ext || 'jpg'}`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-            }));
-
-            row1.append(btnSpriteRef, btnPreview, btnDl);
-
-            const row2 = document.createElement('div');
-            row2.className = 'stge-pic-actions';
+            const actRow = document.createElement('div');
+            actRow.className = 'stge-pic-actions';
 
             const btnApplyBg = document.createElement('button');
             btnApplyBg.type = 'button';
@@ -352,17 +306,6 @@ export function createPictureSearchDrawer({ getSettings, saveSettings, runtime }
                     runtime.stageRenderer?.applyBackground?.(fullUrl);
                     window.toastr?.success('已应用为当前舞台背景', 'ST Galgame Engine');
                 }
-            }));
-
-            const btnBgRef = document.createElement('button');
-            btnBgRef.type = 'button';
-            btnBgRef.className = 'menu_button';
-            btnBgRef.title = '设为背景 AI 图生图参考图';
-            btnBgRef.innerHTML = '<i class="fa-solid fa-image"></i> 背景参考';
-            btnBgRef.addEventListener('click', withBusy(btnBgRef, async () => {
-                const fullUrl = await resolvePictureFullUrl(item);
-                await runtime.spriteWorkbench?.setBgRefImageUrl?.(fullUrl, qTag);
-                window.toastr?.info('已设为背景 AI 图生图参考图', 'ST Galgame Engine');
             }));
 
             const btnFavBg = document.createElement('button');
@@ -389,8 +332,27 @@ export function createPictureSearchDrawer({ getSettings, saveSettings, runtime }
                 window.toastr?.success(`已保存到背景映射 [${finalTag}]`, 'ST Galgame Engine');
             }));
 
-            row2.append(btnApplyBg, btnBgRef, btnFavBg);
-            card.append(img, meta, row1, row2);
+            const btnDl = document.createElement('button');
+            btnDl.type = 'button';
+            btnDl.className = 'menu_button stge-pic-icon-btn';
+            btnDl.title = '下载原图';
+            btnDl.innerHTML = '<i class="fa-solid fa-download"></i>';
+            btnDl.addEventListener('click', withBusy(btnDl, async () => {
+                const fullUrl = await resolvePictureFullUrl(item);
+                const resp = await fetch(fullUrl, { headers: getRequestHeaders() });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const blobUrl = URL.createObjectURL(await resp.blob());
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = `${res.provider}_${item.id}.${item.ext || 'jpg'}`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+            }));
+
+            actRow.append(btnApplyBg, btnFavBg, btnDl);
+            card.append(img, meta, actRow);
             grid.appendChild(card);
         }
 

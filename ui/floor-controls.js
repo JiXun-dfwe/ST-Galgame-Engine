@@ -62,7 +62,7 @@ export function openModalDialog(modal) {
     modal.setAttribute('open', '');
     modal.style.setProperty('display', 'flex', 'important');
     if (!modal.style.zIndex) {
-        const z = modal.classList.contains('stge-img-lightbox') ? '30060' : (modal.classList.contains('stge-sub-modal') ? '30058' : '30050');
+        const z = modal.classList.contains('stge-img-lightbox') ? '999900' : (modal.classList.contains('stge-sub-modal') ? '30058' : '30050');
         modal.style.setProperty('z-index', z, 'important');
     }
     const idx = _openDialogStack.indexOf(modal);
