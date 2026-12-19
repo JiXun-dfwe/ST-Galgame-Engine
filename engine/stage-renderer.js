@@ -3,7 +3,7 @@
  * Completely delegates character sprites and positioning to Prome / SillyTavern's native
  * Expressions extension (never renders competing sprites and never hides `#expression-holder`).
  */
-import { getScopedBgMappings } from '../core/constants.js';
+import { CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX, getScopedBgMappings } from '../core/constants.js';
 import { extractBgUrlFromCss, resolveBackgroundLighting } from '../core/bg-lighting.js';
 
 export class StageRenderer {
@@ -283,7 +283,7 @@ export class StageRenderer {
     }
 
     setCamera({ zoom = 1, pan = 'center', vpan = 'center', panX = 0, panY = 0, dutch = 0, motion = null, focusSpeaker = null } = {}) {
-        const clampedZoom = Math.max(1.0, Math.min(1.45, Number(zoom) || 1));
+        const clampedZoom = Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, Number(zoom) || 1));
         const maxPanShift = Math.min(8, Math.max(0, ((clampedZoom - 1) / (2 * clampedZoom)) * 100 * 0.85));
         const maxPanY = Math.min(14, Math.max(0, ((clampedZoom - 1) / (2 * clampedZoom)) * 100 * 1.25));
 

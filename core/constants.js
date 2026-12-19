@@ -141,6 +141,9 @@ export function normalizeStageDistance(raw) {
     return null;
 }
 
+export const CAMERA_ZOOM_MIN = 1.0;
+export const CAMERA_ZOOM_MAX = 1.6;
+
 export function parseCameraDirective(args = []) {
     const rawTokens = [];
     for (const item of (Array.isArray(args) ? args : [args])) {
@@ -203,8 +206,8 @@ export function parseCameraDirective(args = []) {
         if (/^(down|bottom|lower|legs|leg|feet|下|下方|向下|腿部|下半身)$/.test(tok)) { vpan = 'down'; continue; }
         if (/^(center|c|mid|middle|中|居中|回中)$/.test(tok)) { if (pan === null) pan = 'center'; if (vpan === null) vpan = 'center'; continue; }
         const num = Number(tok.replace(/x$/, ''));
-        if (Number.isFinite(num) && num >= 0.9 && num <= 1.5) {
-            zoom = Math.max(1.0, Math.min(1.45, Number(num.toFixed(2))));
+        if (Number.isFinite(num) && num >= CAMERA_ZOOM_MIN - 0.1 && num <= CAMERA_ZOOM_MAX + 0.1) {
+            zoom = Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, Number(num.toFixed(2))));
         }
     }
 

@@ -293,7 +293,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
     // --- Camera & FX ---
     reg('camera', 'camera', '控制舞台全局镜头推拉、平移、聚焦与倾斜；复原写 @camera(reset)。', {
         params: [
-            p('zoom', '镜头缩放倍率', { values: '1.0~1.45', kw: true }),
+            p('zoom', '镜头缩放倍率', { values: '1.0~1.6', kw: true }),
             p('pan', '水平平移方向', { values: 'left/right/center', kw: true }),
             p('vpan', '垂直平移方向', { values: 'up/down/center', kw: true }),
             p('focus', '镜头自动聚焦指定角色', { values: '角色名', kw: true }),
