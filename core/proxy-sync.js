@@ -16,9 +16,26 @@ export function applyStgePatchToSettings(settings, patch) {
     }
 
     let bgAdded = 0;
+    let bgRenamed = 0;
     let audioAdded = 0;
+    let audioRenamed = 0;
     let directivesUpserted = 0;
     let togglesUpdated = 0;
+    let templatesUpdated = 0;
+
+    if (patch.bgRenames && typeof patch.bgRenames === 'object' && target.bgMappings && typeof target.bgMappings === 'object') {
+        for (const [oldTag, newTag] of Object.entries(patch.bgRenames)) {
+            const oldK = String(oldTag || '').trim();
+            const newK = String(newTag || '').trim();
+            if (!oldK || !newK || oldK === newK) continue;
+            if (Object.prototype.hasOwnProperty.call(target.bgMappings, oldK)) {
+                const url = target.bgMappings[oldK];
+                delete target.bgMappings[oldK];
+                if (url) target.bgMappings[newK] = url;
+                bgRenamed++;
+            }
+        }
+    }
 
     if (patch.bgMappings && typeof patch.bgMappings === 'object') {
         if (!target.bgMappings || typeof target.bgMappings !== 'object') target.bgMappings = {};
@@ -29,6 +46,28 @@ export function applyStgePatchToSettings(settings, patch) {
             if (target.bgMappings[k] !== v) {
                 target.bgMappings[k] = v;
                 bgAdded++;
+            }
+        }
+    }
+
+    if (patch.audioRenames && typeof patch.audioRenames === 'object' && target.audioPools && typeof target.audioPools === 'object') {
+        for (const ch of ['bgm', 'amb', 'sfx']) {
+            const map = patch.audioRenames[ch];
+            const pool = target.audioPools[ch];
+            if (!map || typeof map !== 'object' || !pool || typeof pool !== 'object') continue;
+            for (const [oldTag, newTag] of Object.entries(map)) {
+                const oldK = String(oldTag || '').trim();
+                const newK = String(newTag || '').trim();
+                if (!oldK || !newK || oldK === newK) continue;
+                if (!Object.prototype.hasOwnProperty.call(pool, oldK)) continue;
+                const oldList = Array.isArray(pool[oldK]) ? pool[oldK] : (pool[oldK] ? [pool[oldK]] : []);
+                const existingNew = Array.isArray(pool[newK]) ? [...pool[newK]] : (pool[newK] ? [pool[newK]] : []);
+                for (const u of oldList) {
+                    if (u && !existingNew.includes(u)) existingNew.push(u);
+                }
+                delete pool[oldK];
+                if (existingNew.length) pool[newK] = existingNew;
+                audioRenamed++;
             }
         }
     }
@@ -87,8 +126,24 @@ export function applyStgePatchToSettings(settings, patch) {
         }
     }
 
-    const changed = (bgAdded + audioAdded + directivesUpserted + togglesUpdated) > 0;
-    return { changed, scope, bgAdded, audioAdded, directivesUpserted, togglesUpdated };
+    if (patch.promptTemplates && typeof patch.promptTemplates === 'object') {
+        if (scope === 'global') {
+            for (const [k, v] of Object.entries(patch.promptTemplates)) {
+                if (!['directorPromptTemplate', 'thoughtRuleTemplate', 'audioRuleTemplate', 'takeoverContinuePrompt', 'takeoverBranchPrompt'].includes(k)) continue;
+                const val = String(v ?? '');
+                if (target[k] !== val) { target[k] = val; templatesUpdated++; }
+            }
+        } else {
+            if (!target.promptTemplates || typeof target.promptTemplates !== 'object') target.promptTemplates = {};
+            for (const [k, v] of Object.entries(patch.promptTemplates)) {
+                const val = String(v ?? '');
+                if (target.promptTemplates[k] !== val) { target.promptTemplates[k] = val; templatesUpdated++; }
+            }
+        }
+    }
+
+    const changed = (bgAdded + bgRenamed + audioAdded + audioRenamed + directivesUpserted + togglesUpdated + templatesUpdated) > 0;
+    return { changed, scope, bgAdded, bgRenamed, audioAdded, audioRenamed, directivesUpserted, togglesUpdated, templatesUpdated };
 }
 
 let _eventSource = null;
@@ -117,9 +172,12 @@ async function handleIncomingPatches(patches) {
             try { _opts.onApplied?.(patch, summary); } catch { /* ignore */ }
             const parts = [];
             if (summary.bgAdded) parts.push(`背景+${summary.bgAdded}`);
+            if (summary.bgRenamed) parts.push(`背景标签优化${summary.bgRenamed}`);
             if (summary.audioAdded) parts.push(`音频+${summary.audioAdded}`);
+            if (summary.audioRenamed) parts.push(`音频标签优化${summary.audioRenamed}`);
             if (summary.directivesUpserted) parts.push(`自定义指令+${summary.directivesUpserted}`);
             if (summary.togglesUpdated) parts.push(`开关+${summary.togglesUpdated}`);
+            if (summary.templatesUpdated) parts.push(`模板+${summary.templatesUpdated}`);
             const label = patch.note || `热同步 (${summary.scope})`;
             window.toastr?.success(`${label}：${parts.join('，')}`, 'ST Galgame Engine');
         }

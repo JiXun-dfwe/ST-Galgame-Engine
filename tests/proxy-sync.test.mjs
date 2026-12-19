@@ -42,4 +42,26 @@ test('core/proxy-sync', async (t) => {
         assert.equal(settings.scopedConfigs['char:Seraphina.png'].bgMappings.shrine, '/shrine.jpg');
         assert.equal(settings.scopedConfigs['char:Seraphina.png'].customDirectives[0].name, 'blush_pop');
     });
+
+    await t.test('renames and optimizes bgMappings and audioPools keys without losing URLs', () => {
+        const settings = {
+            bgMappings: { '教室': '/bg/classroom.jpg' },
+            audioPools: { bgm: { '日常': ['/bgm/1.mp3'], '日常, daily': ['/bgm/2.mp3'] }, amb: {}, sfx: {} },
+        };
+        const res = applyStgePatchToSettings(settings, {
+            scope: 'global',
+            bgRenames: { '教室': '教室, 黄昏教室, classroom, classroom_sunset' },
+            audioRenames: { bgm: { '日常': '日常, daily' } },
+            promptTemplates: { audioRuleTemplate: 'custom audio rule' },
+        });
+        assert.equal(res.changed, true);
+        assert.equal(res.bgRenamed, 1);
+        assert.equal(res.audioRenamed, 1);
+        assert.equal(res.templatesUpdated, 1);
+        assert.equal(settings.bgMappings['教室'], undefined);
+        assert.equal(settings.bgMappings['教室, 黄昏教室, classroom, classroom_sunset'], '/bg/classroom.jpg');
+        assert.equal(settings.audioPools.bgm['日常'], undefined);
+        assert.deepEqual(settings.audioPools.bgm['日常, daily'], ['/bgm/2.mp3', '/bgm/1.mp3']);
+        assert.equal(settings.audioRuleTemplate, 'custom audio rule');
+    });
 });
