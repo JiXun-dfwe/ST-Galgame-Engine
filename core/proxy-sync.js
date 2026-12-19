@@ -127,16 +127,25 @@ export function applyStgePatchToSettings(settings, patch) {
         }
     }
 
+    const ALLOWED_PROMPT_TEMPLATES = [
+        'directorPromptTemplate',
+        'stageStateTemplate',
+        'takeoverContinuePrompt',
+        'takeoverBranchPrompt',
+        'choiceNudgeSoftTemplate',
+        'choiceNudgeHardTemplate',
+    ];
     if (patch.promptTemplates && typeof patch.promptTemplates === 'object') {
         if (scope === 'global') {
             for (const [k, v] of Object.entries(patch.promptTemplates)) {
-                if (!['directorPromptTemplate', 'thoughtRuleTemplate', 'audioRuleTemplate', 'takeoverContinuePrompt', 'takeoverBranchPrompt'].includes(k)) continue;
+                if (!ALLOWED_PROMPT_TEMPLATES.includes(k)) continue;
                 const val = String(v ?? '');
                 if (target[k] !== val) { target[k] = val; templatesUpdated++; }
             }
         } else {
             if (!target.promptTemplates || typeof target.promptTemplates !== 'object') target.promptTemplates = {};
             for (const [k, v] of Object.entries(patch.promptTemplates)) {
+                if (!ALLOWED_PROMPT_TEMPLATES.includes(k)) continue;
                 const val = String(v ?? '');
                 if (target.promptTemplates[k] !== val) { target.promptTemplates[k] = val; templatesUpdated++; }
             }

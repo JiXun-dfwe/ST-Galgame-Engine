@@ -52,7 +52,7 @@ test('core/proxy-sync', async (t) => {
             scope: 'global',
             bgRenames: { '教室': '教室, 黄昏教室, classroom, classroom_sunset' },
             audioRenames: { bgm: { '日常': '日常, daily' } },
-            promptTemplates: { audioRuleTemplate: 'custom audio rule' },
+            promptTemplates: { directorPromptTemplate: 'custom director', thoughtRuleTemplate: 'ignored', audioRuleTemplate: 'ignored', varStateTemplate: 'ignored' },
             customCss: '.stge-dialogue-box { border-radius: 16px; }',
         });
         assert.equal(res.changed, true);
@@ -63,7 +63,10 @@ test('core/proxy-sync', async (t) => {
         assert.equal(settings.bgMappings['教室, 黄昏教室, classroom, classroom_sunset'], '/bg/classroom.jpg');
         assert.equal(settings.audioPools.bgm['日常'], undefined);
         assert.deepEqual(settings.audioPools.bgm['日常, daily'], ['/bgm/2.mp3', '/bgm/1.mp3']);
-        assert.equal(settings.audioRuleTemplate, 'custom audio rule');
+        assert.equal(settings.directorPromptTemplate, 'custom director');
+        assert.equal(settings.thoughtRuleTemplate, undefined);
+        assert.equal(settings.audioRuleTemplate, undefined);
+        assert.equal(settings.varStateTemplate, undefined);
         assert.equal(res.cssUpdated, true);
         assert.equal(settings.agentCustomCss, '.stge-dialogue-box { border-radius: 16px; }');
     });
