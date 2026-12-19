@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyStgePatchToSettings } from '../core/proxy-sync.js';
+import { applyStgePatchToSettings, executeStReload } from '../core/proxy-sync.js';
 
 test('core/proxy-sync', async (t) => {
     await t.test('merges bgMappings, deduplicated audioPools, customDirectives, and toggles into global scope', () => {
@@ -69,5 +69,100 @@ test('core/proxy-sync', async (t) => {
         assert.equal(settings.varStateTemplate, undefined);
         assert.equal(res.cssUpdated, true);
         assert.equal(settings.agentCustomCss, '.stge-dialogue-box { border-radius: 16px; }');
+    });
+
+    await t.test('executeStReload: targeted worldbook reload only evicts target book & reloads matching editor', async () => {
+        const cache = new Map([['BookA', { entries: {} }], ['BookB', { entries: {} }]]);
+        let listUpdated = false;
+        let reloadedEditor = null;
+        const loadedBooks = [];
+        const toasts = [];
+        const res = await executeStReload(
+            { type: 'worldbook', name: 'BookA' },
+            {
+                importModule: async (p) => {
+                    assert.equal(p, '/scripts/world-info.js');
+                    return {
+                        worldInfoCache: cache,
+                        selected_world_info: ['BookA', 'BookB'],
+                        updateWorldInfoList: async () => { listUpdated = true; },
+                        reloadEditor: (name, force) => { reloadedEditor = { name, force }; },
+                        loadWorldInfo: async (name) => { loadedBooks.push(name); },
+                    };
+                },
+                getEditorWorldbookName: () => 'BookA',
+                toastr: { success: (m) => toasts.push(m) },
+            },
+        );
+        assert.equal(res.ok, true);
+        assert.equal(res.editorReloaded, true);
+        assert.equal(cache.has('BookA'), false);
+        assert.equal(cache.has('BookB'), true);
+        assert.equal(listUpdated, true);
+        assert.deepEqual(reloadedEditor, { name: 'BookA', force: true });
+        assert.deepEqual(loadedBooks, ['BookA']);
+        assert.equal(toasts.length, 1);
+    });
+
+    await t.test('executeStReload: preset reload updates list and only reselects when active', async () => {
+        const updated = [];
+        const selected = [];
+        const makeDeps = (activeName) => ({
+            importModule: async (p) => {
+                assert.equal(p, '/scripts/preset-manager.js');
+                return {
+                    getPresetManager: () => ({
+                        getSelectedPresetName: () => activeName,
+                        updateList: (name, obj) => updated.push({ name, obj }),
+                        findPreset: (name) => `idx:${name}`,
+                        selectPreset: async (val) => selected.push(val),
+                    }),
+                };
+            },
+            getHeaders: () => ({ 'X-Test': '1' }),
+            fetchFn: async () => ({
+                ok: true,
+                json: async () => ({
+                    openai_settings: {
+                        preset_names: { Default: 0, AltPreset: 1 },
+                        presets: [{ temp: 0.7 }, { temp: 1.0 }],
+                    },
+                }),
+            }),
+            toastr: { success: () => {} },
+        });
+
+        const r1 = await executeStReload({ type: 'preset', name: 'AltPreset' }, makeDeps('Default'));
+        assert.equal(r1.ok, true);
+        assert.equal(r1.listUpdated, true);
+        assert.equal(r1.reselected, false);
+        assert.equal(selected.length, 0);
+
+        const r2 = await executeStReload({ type: 'preset', name: 'Default' }, makeDeps('Default'));
+        assert.equal(r2.ok, true);
+        assert.equal(r2.reselected, true);
+        assert.deepEqual(selected, ['idx:Default']);
+        assert.equal(updated.length, 2);
+    });
+
+    await t.test('executeStReload: character refreshes list and theme shows info toast', async () => {
+        let charsRefreshed = false;
+        const infoToasts = [];
+        const rChar = await executeStReload(
+            { type: 'character', name: 'Seraphina' },
+            {
+                getContext: () => ({ getCharacters: async () => { charsRefreshed = true; } }),
+                toastr: { success: () => {} },
+            },
+        );
+        assert.equal(rChar.ok, true);
+        assert.equal(charsRefreshed, true);
+
+        const rTheme = await executeStReload(
+            { type: 'theme', name: 'ST-Galgame-VN' },
+            { toastr: { info: (m) => infoToasts.push(m) } },
+        );
+        assert.equal(rTheme.ok, true);
+        assert.equal(infoToasts.length, 1);
     });
 });

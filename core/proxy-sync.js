@@ -176,6 +176,117 @@ async function ackPatchRemote(base, id) {
     } catch { /* ignore */ }
 }
 
+
+export async function executeStReload(stReload, deps = {}) {
+    if (!stReload || typeof stReload !== 'object') return { ok: false, skipped: true };
+    const type = String(stReload.type || '').trim();
+    const name = String(stReload.name || '').trim();
+    const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+    const importModule = deps.importModule || ((p) => import(`${origin}${p}`));
+    const getContext = deps.getContext || (() => (typeof window !== 'undefined' ? window.SillyTavern?.getContext?.() : null));
+    const getHeaders = deps.getHeaders || (() => getRequestHeaders());
+    const fetchFn = deps.fetchFn || ((...a) => fetch(...a));
+    const toastr = deps.toastr !== undefined ? deps.toastr : (typeof window !== 'undefined' ? window.toastr : null);
+    const getEditorWorldbookName = deps.getEditorWorldbookName || (() => {
+        try {
+            const $ = typeof window !== 'undefined' ? window.jQuery : null;
+            if (!$) return '';
+            const $sel = $('#world_editor_select');
+            const v = $sel.val();
+            return v !== '' && v != null ? $sel.find(':selected').text().trim() : '';
+        } catch { return ''; }
+    });
+
+    try {
+        if (type === 'worldbook') {
+            const wi = await importModule('/scripts/world-info.js');
+            if (name && typeof wi?.worldInfoCache?.delete === 'function') {
+                wi.worldInfoCache.delete(name);
+            } else {
+                wi?.worldInfoCache?.clear?.();
+            }
+            await wi?.updateWorldInfoList?.();
+            const editorName = getEditorWorldbookName();
+            const editorReloaded = Boolean(editorName && (!name || editorName === name) && typeof wi?.reloadEditor === 'function');
+            if (editorReloaded) {
+                wi.reloadEditor(editorName, true);
+            }
+            if (name && typeof wi?.loadWorldInfo === 'function') {
+                if (!Array.isArray(wi.selected_world_info) || wi.selected_world_info.includes(name)) {
+                    await wi.loadWorldInfo(name).catch(() => null);
+                }
+            } else if (!name && Array.isArray(wi?.selected_world_info) && typeof wi?.loadWorldInfo === 'function') {
+                await Promise.all(wi.selected_world_info.map((n) => wi.loadWorldInfo(n).catch(() => null)));
+            }
+            toastr?.success(name ? `世界书「${name}」已热重载` : '世界书已热重载', 'ST Galgame Engine');
+            return { ok: true, type, name, editorReloaded };
+        }
+
+        if (type === 'preset') {
+            const pmMod = await importModule('/scripts/preset-manager.js');
+            const pm = pmMod?.getPresetManager?.('openai');
+            const cur = pm?.getSelectedPresetName?.() || '';
+            const targetName = name || cur;
+            let listUpdated = false;
+            let reselected = false;
+            if (pm && targetName) {
+                const res = await fetchFn(`${origin}/api/settings/get`, {
+                    method: 'POST',
+                    headers: getHeaders(),
+                    cache: 'no-cache',
+                });
+                if (res?.ok) {
+                    const data = await res.json();
+                    const namesMap = data?.openai_settings?.preset_names;
+                    const presetsArr = data?.openai_settings?.presets;
+                    if (namesMap && Array.isArray(presetsArr)) {
+                        const idx = namesMap[targetName];
+                        const presetObj = idx !== undefined ? presetsArr[idx] : undefined;
+                        if (presetObj && typeof pm.updateList === 'function') {
+                            pm.updateList(targetName, presetObj);
+                            listUpdated = true;
+                        }
+                    }
+                }
+                if (cur && cur === targetName && typeof pm.selectPreset === 'function') {
+                    const val = typeof pm.findPreset === 'function' ? pm.findPreset(targetName) : targetName;
+                    if (val !== undefined && val !== null) {
+                        await pm.selectPreset(val);
+                        reselected = true;
+                    }
+                }
+            }
+            toastr?.success(
+                reselected ? `预设「${targetName}」已热重载并生效` : (targetName ? `预设「${targetName}」已同步到列表` : '预设已同步'),
+                'ST Galgame Engine',
+            );
+            return { ok: true, type, name: targetName, listUpdated, reselected };
+        }
+
+        if (type === 'character') {
+            const ctx = getContext();
+            if (typeof ctx?.getCharacters === 'function') {
+                await ctx.getCharacters();
+            }
+            toastr?.success(name ? `角色卡「${name}」已刷新` : '角色卡列表已刷新', 'ST Galgame Engine');
+            return { ok: true, type, name };
+        }
+
+        if (type === 'theme') {
+            toastr?.info(
+                name ? `主题「${name}」已写入磁盘，如需切换生效请在外观设置重新选择或刷新` : '主题已写入磁盘，请重新选择主题或刷新',
+                'ST Galgame Engine',
+            );
+            return { ok: true, type, name };
+        }
+
+        return { ok: false, skipped: true, type, name };
+    } catch (err) {
+        console.warn('[STGE] stReload failed:', type, name, err);
+        return { ok: false, type, name, error: err?.message || String(err) };
+    }
+}
+
 async function handleIncomingPatches(patches) {
     if (!Array.isArray(patches) || !patches.length || !_opts) return;
     const base = getProxyRoot();
@@ -198,6 +309,9 @@ async function handleIncomingPatches(patches) {
             if (summary.cssUpdated) { applyAgentCustomCss(s); parts.push('主题样式已更新'); }
             const label = patch.note || `热同步 (${summary.scope})`;
             window.toastr?.success(`${label}：${parts.join('，')}`, 'ST Galgame Engine');
+        }
+        if (patch.stReload && typeof patch.stReload === 'object') {
+            await executeStReload(patch.stReload);
         }
         await ackPatchRemote(base, patch.id);
     }
