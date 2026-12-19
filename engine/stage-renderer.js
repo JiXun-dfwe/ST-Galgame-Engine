@@ -963,8 +963,6 @@ export class StageRenderer {
         document.body.classList.add('stge-bg-blur-active');
     }
 
-    }
-
     setParallax(strength = 0) {
         const val = Math.max(0, Math.min(3, Number(strength) || 0));
         this._parallaxStrength = val;
