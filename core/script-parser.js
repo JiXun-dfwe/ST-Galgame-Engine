@@ -579,6 +579,46 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
         return { type: CUE_TYPE.ROLL, expr, varPath, once, blocking: false };
     }
 
+    if (cmd === 'spotlight' && rawInner) {
+        const speaker = stripOuterQuotes(String(named.speaker || named.target || args[0] || 'off')).trim();
+        const rawMode = stripOuterQuotes(String(named.mode || named.style || args[1] || 'normal')).trim().toLowerCase();
+        const isOff = !speaker || /^(off|none|reset|关闭)$/i.test(speaker) || /^(off|none|reset|关闭)$/i.test(rawMode);
+        const mode = isOff ? 'off' : (['soft', 'normal', 'dramatic'].includes(rawMode) ? rawMode : 'normal');
+        return { type: CUE_TYPE.SPOTLIGHT, speaker: isOff ? 'off' : speaker, mode, blocking: false };
+    }
+
+    if (cmd === 'bg_blur' && rawInner) {
+        const raw = stripOuterQuotes(String(named.strength || named.level || args[0] || 'off')).trim().toLowerCase();
+        let strength = 0;
+        if (/^(off|none|reset|关闭|0)$/.test(raw)) strength = 0;
+        else if (/^(light|soft|轻|微)$/.test(raw)) strength = 4;
+        else if (/^(medium|normal|on|中|默认)$/.test(raw)) strength = 8;
+        else if (/^(heavy|strong|重|强)$/.test(raw)) strength = 14;
+        else strength = Math.max(0, Math.min(24, Number(raw.replace(/px$/i, '')) || 0));
+        return { type: CUE_TYPE.BG_BLUR, strength, blocking: false };
+    }
+
+    if (cmd === 'speedlines' && rawInner) {
+        const raw = stripOuterQuotes(String(named.style || named.mode || args[0] || 'focus')).trim().toLowerCase();
+        let style = 'focus';
+        if (/^(off|none|reset|关闭)$/.test(raw)) style = 'off';
+        else if (/^(rush|fast|冲刺|疾走)$/.test(raw)) style = 'rush';
+        else if (/^(dark|black|黑|压迫)$/.test(raw)) style = 'dark';
+        else style = 'focus';
+        return { type: CUE_TYPE.SPEEDLINES, style, blocking: false };
+    }
+
+    if (cmd === 'parallax' && rawInner) {
+        const raw = stripOuterQuotes(String(named.strength || named.mode || args[0] || 'off')).trim().toLowerCase();
+        let strength = 0;
+        if (/^(off|none|reset|false|0|关闭)$/.test(raw)) strength = 0;
+        else if (/^(subtle|light|soft|轻|微)$/.test(raw)) strength = 0.6;
+        else if (/^(on|true|normal|medium|中|默认)$/.test(raw)) strength = 1;
+        else if (/^(strong|heavy|强|重)$/.test(raw)) strength = 1.8;
+        else strength = Math.max(0, Math.min(3, Number(raw) || 0));
+        return { type: CUE_TYPE.PARALLAX, strength, blocking: false };
+    }
+
     if (cmd === 'choice_tamper' && rawInner) {
         const mode = stripOuterQuotes(String(named.mode || args[0] || 'off')).trim().toLowerCase();
         const target = Number(named.target ?? args[1] ?? 1) || 1;

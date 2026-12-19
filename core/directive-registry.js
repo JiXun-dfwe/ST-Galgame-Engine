@@ -718,6 +718,39 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['掷骰', '骰子'],
         example: '@roll(1d20, dice, once=false)',
     }),
+    reg('spotlight', 'camera', '聚光灯聚焦：压暗背景与其他角色，只打亮指定角色；填 off 关闭，支持 lines=N 自动复原。', {
+        params: [
+            p('角色名', '要打亮的角色名，或 off 关闭', { required: true }),
+            p('模式', '可选：soft / normal / dramatic', { required: false }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['聚光灯', '聚焦'],
+        example: '@spotlight(Alice, dramatic, lines=2)',
+    }),
+    reg('bg_blur', 'camera', '背景独立景深虚化：只虚化背景层，立绘保持锐利；支持 off/light/medium/heavy 或像素值，支持 lines=N。', {
+        params: [
+            p('强度', 'off / light / medium / heavy 或 0-24 像素值', { required: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['背景虚化', '景深'],
+        example: '@bg_blur(medium, lines=3)',
+    }),
+    reg('speedlines', 'camera', '漫画集中线/速度线叠层，用于震惊、奔跑、指认等高张力瞬间；支持 lines=N 自动复原。', {
+        params: [
+            p('样式', 'focus / rush / dark / off', { required: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['集中线', '速度线'],
+        example: '@speedlines(focus, lines=1)',
+    }),
+    reg('parallax', 'camera', '开启或关闭鼠标微视差景深（背景与立绘随鼠标轻微错位移动），不影响 @camera 运镜。', {
+        params: [
+            p('强度', 'off / subtle / normal / strong 或 0-3 数值', { required: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['视差', '景深视差'],
+        example: '@parallax(subtle)',
+    }),
 ]);
 
 export const BUILTIN_DIRECTIVE_MAP = Object.freeze(

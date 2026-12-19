@@ -101,6 +101,7 @@ export class StageRenderer {
             </div>
             <div class="stge-vignette-layer" aria-hidden="true"></div>
             <div class="stge-overlay-layer" aria-hidden="true"></div>
+            <div class="stge-speedlines-layer" aria-hidden="true"></div>
             <div class="stge-eyelid-layer" aria-hidden="true">
                 <div class="stge-eyelid-top"></div>
                 <div class="stge-eyelid-bottom"></div>
@@ -181,6 +182,10 @@ export class StageRenderer {
         this.cinemaBarsEl = hud.querySelector('.stge-cinema-bars');
         this.vignetteLayerEl = hud.querySelector('.stge-vignette-layer');
         this.overlayLayerEl = hud.querySelector('.stge-overlay-layer');
+        this.speedlinesLayerEl = hud.querySelector('.stge-speedlines-layer');
+        this._parallaxStrength = 0;
+        this._parallaxRaf = 0;
+        this._parallaxHandler = null;
         this.eyelidLayerEl = hud.querySelector('.stge-eyelid-layer');
         this.captionLayerEl = hud.querySelector('.stge-caption-layer');
         this.captionTextEl = hud.querySelector('.stge-caption-text');
@@ -938,6 +943,94 @@ export class StageRenderer {
         }
     }
 
+    setSpotlight(speaker = 'off', mode = 'normal') {
+        const cleanSpeaker = String(speaker || 'off').trim();
+        const cleanMode = String(mode || 'normal').trim().toLowerCase();
+        const isOff = !cleanSpeaker || /^(off|none|reset|关闭)$/i.test(cleanSpeaker) || /^(off|none|reset|关闭)$/i.test(cleanMode);
+        const slots = document.querySelectorAll('#prome-stage .prome-actor-slot');
+        slots.forEach((slot) => slot.classList.remove('stge-spotlight-target'));
+        if (isOff) {
+            document.body.classList.remove('stge-spotlight-active');
+            delete document.body.dataset.stgeSpotlightMode;
+            return;
+        }
+        const needle = cleanSpeaker.toLowerCase();
+        slots.forEach((slot) => {
+            const aid = String(slot.dataset.actorId || '').toLowerCase();
+            const label = String(slot.dataset.speakerName || slot.getAttribute('aria-label') || '').toLowerCase();
+            if (aid === needle || aid.endsWith(':' + needle) || aid.includes(needle) || (label && label.includes(needle))) {
+                slot.classList.add('stge-spotlight-target');
+            }
+        });
+        document.body.dataset.stgeSpotlightMode = ['soft', 'normal', 'dramatic'].includes(cleanMode) ? cleanMode : 'normal';
+        document.body.classList.add('stge-spotlight-active');
+    }
+
+    setBgBlur(strength = 0) {
+        const px = Math.max(0, Math.min(24, Number(strength) || 0));
+        if (px <= 0) {
+            document.body.classList.remove('stge-bg-blur-active');
+            document.body.style.removeProperty('--stge-bg-blur');
+            return;
+        }
+        document.body.style.setProperty('--stge-bg-blur', `${px}px`);
+        document.body.classList.add('stge-bg-blur-active');
+    }
+
+    setSpeedlines(style = 'off') {
+        if (!this.speedlinesLayerEl) return;
+        const clean = String(style || 'off').trim().toLowerCase();
+        if (['focus', 'rush', 'dark'].includes(clean)) {
+            this.speedlinesLayerEl.dataset.style = clean;
+            this.speedlinesLayerEl.classList.add('is-active');
+            this.speedlinesLayerEl.setAttribute('aria-hidden', 'false');
+        } else {
+            delete this.speedlinesLayerEl.dataset.style;
+            this.speedlinesLayerEl.classList.remove('is-active');
+            this.speedlinesLayerEl.setAttribute('aria-hidden', 'true');
+        }
+    }
+
+    setParallax(strength = 0) {
+        const val = Math.max(0, Math.min(3, Number(strength) || 0));
+        this._parallaxStrength = val;
+        if (val <= 0) {
+            if (this._parallaxHandler) {
+                window.removeEventListener('mousemove', this._parallaxHandler);
+                this._parallaxHandler = null;
+            }
+            if (this._parallaxRaf) {
+                cancelAnimationFrame(this._parallaxRaf);
+                this._parallaxRaf = 0;
+            }
+            document.body.classList.remove('stge-parallax-active');
+            for (const p of ['--stge-parallax-bg-x', '--stge-parallax-bg-y', '--stge-parallax-fg-x', '--stge-parallax-fg-y']) {
+                document.body.style.removeProperty(p);
+            }
+            return;
+        }
+        document.body.classList.add('stge-parallax-active');
+        if (!this._parallaxHandler) {
+            let nx = 0, ny = 0;
+            this._parallaxHandler = (e) => {
+                const w = window.innerWidth || 1;
+                const h = window.innerHeight || 1;
+                nx = ((e.clientX / w) - 0.5) * 2;
+                ny = ((e.clientY / h) - 0.5) * 2;
+                if (this._parallaxRaf) return;
+                this._parallaxRaf = requestAnimationFrame(() => {
+                    this._parallaxRaf = 0;
+                    const s = this._parallaxStrength;
+                    document.body.style.setProperty('--stge-parallax-bg-x', `${(-nx * 8 * s).toFixed(2)}px`);
+                    document.body.style.setProperty('--stge-parallax-bg-y', `${(-ny * 5 * s).toFixed(2)}px`);
+                    document.body.style.setProperty('--stge-parallax-fg-x', `${(nx * 14 * s).toFixed(2)}px`);
+                    document.body.style.setProperty('--stge-parallax-fg-y', `${(ny * 7 * s).toFixed(2)}px`);
+                });
+            };
+            window.addEventListener('mousemove', this._parallaxHandler, { passive: true });
+        }
+    }
+
     isEyelidClosed() {
         return Boolean(
             this.eyelidLayerEl?.classList.contains('is-closed') &&
@@ -1108,6 +1201,10 @@ export class StageRenderer {
             this.setCinema(false);
             this.setVignette('off');
         this.setOverlay('off');
+            this.setSpotlight('off');
+            this.setBgBlur(0);
+            this.setSpeedlines('off');
+            this.setParallax(0);
             this.setEyelid('open');
             this.hideTitle();
             this.hideCaption();
@@ -1519,6 +1616,10 @@ export class StageRenderer {
             this.setCinema(false);
             this.setVignette('off');
             this.setOverlay('off');
+            this.setSpotlight('off');
+            this.setBgBlur(0);
+            this.setSpeedlines('off');
+            this.setParallax(0);
             this.setEyelid('open');
             return;
         }

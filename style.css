@@ -5537,3 +5537,89 @@ body.stge-meta-cursor-hide * {
     background: rgba(239, 68, 68, 0.3);
     color: #fecaca;
 }
+
+/* === @spotlight / @bg_blur / @speedlines / @parallax === */
+body.stge-enabled.stge-bg-blur-active #bg1,
+body.stge-enabled.stge-bg-blur-active .stge-bg-buffer {
+    filter: blur(var(--stge-bg-blur, 8px));
+    transition: filter 280ms ease;
+}
+
+body.stge-enabled.stge-spotlight-active #bg1 {
+    filter: brightness(0.45) contrast(1.06);
+    transition: filter 260ms ease;
+}
+body.stge-enabled.stge-spotlight-active.stge-bg-blur-active #bg1 {
+    filter: blur(var(--stge-bg-blur, 8px)) brightness(0.45) contrast(1.06);
+}
+body.stge-enabled.stge-spotlight-active[data-stge-spotlight-mode="soft"] #bg1 {
+    filter: brightness(0.68);
+}
+body.stge-enabled.stge-spotlight-active[data-stge-spotlight-mode="dramatic"] #bg1 {
+    filter: brightness(0.26) contrast(1.14);
+}
+body.stge-enabled.stge-spotlight-active #prome-stage .prome-actor-slot:not(.stge-spotlight-target) {
+    filter: brightness(0.42) saturate(0.75);
+    transition: filter 260ms ease;
+}
+body.stge-enabled.stge-spotlight-active[data-stge-spotlight-mode="dramatic"] #prome-stage .prome-actor-slot:not(.stge-spotlight-target) {
+    filter: brightness(0.24) saturate(0.55);
+}
+body.stge-enabled.stge-spotlight-active #prome-stage .prome-actor-slot.stge-spotlight-target {
+    filter: brightness(1.08) drop-shadow(0 0 18px rgba(255, 255, 255, 0.22));
+    z-index: 6;
+    transition: filter 260ms ease;
+}
+
+.stge-speedlines-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 18;
+    opacity: 0;
+    transition: opacity 160ms ease;
+}
+.stge-speedlines-layer.is-active {
+    opacity: 0.72;
+}
+.stge-speedlines-layer[data-style="focus"] {
+    background: repeating-conic-gradient(
+        from 0deg at 50% 48%,
+        rgba(255, 255, 255, 0.22) 0deg 1.1deg,
+        transparent 1.1deg 7.5deg
+    );
+    -webkit-mask-image: radial-gradient(circle at 50% 48%, transparent 26%, rgba(0, 0, 0, 0.95) 74%);
+    mask-image: radial-gradient(circle at 50% 48%, transparent 26%, rgba(0, 0, 0, 0.95) 74%);
+}
+.stge-speedlines-layer[data-style="rush"] {
+    background: repeating-conic-gradient(
+        from 0deg at 50% 48%,
+        rgba(255, 255, 255, 0.34) 0deg 0.9deg,
+        transparent 0.9deg 5deg
+    );
+    -webkit-mask-image: radial-gradient(circle at 50% 48%, transparent 20%, rgba(0, 0, 0, 1) 70%);
+    mask-image: radial-gradient(circle at 50% 48%, transparent 20%, rgba(0, 0, 0, 1) 70%);
+    animation: stge-speedlines-pulse 0.14s steps(2) infinite;
+}
+.stge-speedlines-layer[data-style="dark"] {
+    background: repeating-conic-gradient(
+        from 0deg at 50% 48%,
+        rgba(10, 10, 18, 0.58) 0deg 1.4deg,
+        transparent 1.4deg 6.5deg
+    );
+    -webkit-mask-image: radial-gradient(circle at 50% 48%, transparent 26%, rgba(0, 0, 0, 1) 72%);
+    mask-image: radial-gradient(circle at 50% 48%, transparent 26%, rgba(0, 0, 0, 1) 72%);
+}
+@keyframes stge-speedlines-pulse {
+    0% { transform: scale(1) rotate(0deg); }
+    100% { transform: scale(1.03) rotate(1.8deg); }
+}
+
+body.stge-enabled.stge-parallax-active #bg1 {
+    translate: var(--stge-parallax-bg-x, 0px) var(--stge-parallax-bg-y, 0px);
+    transition: translate 140ms ease-out;
+}
+body.stge-enabled.stge-parallax-active #prome-stage {
+    translate: var(--stge-parallax-fg-x, 0px) var(--stge-parallax-fg-y, 0px);
+    transition: translate 140ms ease-out;
+}
