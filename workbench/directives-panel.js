@@ -22,6 +22,7 @@ const CAT_OPTIONS = [
     { key: 'ui', label: '界面' },
     { key: 'text', label: '文字' },
     { key: 'flow', label: '流程' },
+    { key: 'meta', label: '入侵' },
 ];
 
 const CAT_LABEL_MAP = Object.fromEntries(CAT_OPTIONS.map(c => [c.key, c.label]));

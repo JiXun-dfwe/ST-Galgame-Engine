@@ -19,6 +19,7 @@ const CATEGORY_LABELS = {
     ui: '界面',
     text: '文字',
     flow: '流程',
+    meta: '入侵',
     custom: '自定义',
 };
 
@@ -103,6 +104,7 @@ export function createDirectiveConsole({
             activeCg: cgVisible ? { ...sr.activeCg } : null,
             activePortrait: sr?.activePortrait ? { ...sr.activePortrait } : null,
             filter: sr?.activeFilter || 'off',
+            overlay: sr?.overlayLayerEl?.dataset?.overlay || null,
             spotlight: sr?._activeSpotlight ? { ...sr._activeSpotlight } : null,
             bgBlur: Number(sr?._activeBgBlur) || 0,
             parallax: Number(sr?._parallaxStrength) || 0,

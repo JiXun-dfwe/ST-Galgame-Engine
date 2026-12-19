@@ -765,6 +765,9 @@ export class DialoguePlayer {
             case CUE_TYPE.VIGNETTE:
                 this.stageRenderer?.setVignette(cue.preset || 'off');
                 break;
+            case CUE_TYPE.OVERLAY:
+                this.stageRenderer?.setOverlay(cue.preset || 'off');
+                break;
             case CUE_TYPE.EYELID:
                 this.stageRenderer?.setEyelid(cue.action || 'open');
                 break;
