@@ -42,9 +42,10 @@ export async function searchPictures({
     const query = String(q || '').trim();
     if (!query) throw new Error('请输入英文搜索关键词');
     const prov = normalizePictureProvider(provider, 'wallhaven');
+    const effectiveQuery = prov === 'wallhaven' ? query.replace(/_+/g, ' ') : query;
     const pageNum = Math.max(1, Number(page) || 1);
     const params = new URLSearchParams({
-        q: query,
+        q: effectiveQuery,
         page: String(pageNum),
         emptyOnly: emptyOnly ? '1' : '0',
     });
