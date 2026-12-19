@@ -11,7 +11,6 @@ import { createCostumeAndMacro } from './sprite/costume-and-macro.js';
 import { createHelpModals } from './sprite/help-modals.js';
 import { createExprAndResults } from './sprite/expr-and-results.js';
 import { createSpriteLibrary, extractSpriteName } from './sprite/sprite-library.js';
-import { createSpriteSearch } from './sprite/sprite-search.js';
 import { createAlbumPanel } from './sprite/album-panel.js';
 import { createDirectivesPanel } from './directives-panel.js';
 import { bindVarStatePanel } from './var-state-panel.js';
@@ -364,15 +363,6 @@ function wireWorkbenchEvents(modal) {
     modal._refreshSpriteLibrary = (opts) => spriteLibrary.refreshSpriteLibrary(modal, opts);
     modal._setSpriteBottomView = (view) => spriteLibrary.setSpriteBottomView(modal, view);
 
-    const spriteSearch = createSpriteSearch({
-        runtime,
-        openImageLightbox,
-        setWorkbenchRefImage,
-        renderWorkbenchResults,
-        convertFileToPngBlob,
-        readBlobAsDataUrl,
-    });
-    spriteSearch.bindSpriteSearchEvents(modal);
 
     // Prevent dragged images inside workbench from bubbling to SillyTavern's character card PNG importer
     const refPreviewBox = modal.querySelector('.stge-ref-preview-box');
@@ -1437,6 +1427,46 @@ async function openWorkbench(initialTab = null) {
     openModalDialog(modal);
 }
 
-    return { openWorkbench };
+    async function setRefImageFromDataUrl(dataUrl) {
+        const modal = await ensureWorkbenchModal();
+        setWorkbenchRefImage(modal, dataUrl);
+    }
+
+    async function addSpriteToPreview({ dataUrl, blob, spriteNameHint, status = '搜图导入' } = {}) {
+        const modal = await ensureWorkbenchModal();
+        const pngBlob = await convertFileToPngBlob(blob, dataUrl);
+        const rawLabel = modal.querySelector('#stge-wb-manual-expr')?.value?.trim() || 'neutral';
+        const label = rawLabel.replace(/[\\/:*?"<>|\s]+/g, '_') || 'neutral';
+        const spriteName = `${label}_${spriteNameHint || Date.now().toString(36)}`;
+        runtime.workbenchState.results.set(spriteName, {
+            label,
+            spriteName,
+            rawDataUrl: dataUrl,
+            rawBlob: pngBlob,
+            processedDataUrl: null,
+            processedBlob: null,
+            status,
+        });
+        renderWorkbenchResults(modal);
+        modal._setSpriteBottomView?.('preview');
+    }
+
+    async function setBgRefImageUrl(url, tag = '') {
+        const modal = await ensureWorkbenchModal();
+        runtime.resourceEditors?.setBgRefImage?.(modal, url, tag);
+    }
+
+    async function addBgMapping(tag, url) {
+        const modal = document.getElementById('stge-workbench-modal');
+        runtime.resourceEditors?.addBgMapping?.(modal, tag, url);
+    }
+
+    return {
+        openWorkbench,
+        setRefImageFromDataUrl,
+        addSpriteToPreview,
+        setBgRefImageUrl,
+        addBgMapping,
+    };
 }
 

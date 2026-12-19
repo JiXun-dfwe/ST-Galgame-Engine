@@ -171,7 +171,6 @@
                         <div class="stge-sprite-view-tabs">
                             <button type="button" class="menu_button stge-sprite-view-btn is-active" id="stge-wb-view-preview" data-sprite-view="preview"><i class="fa-solid fa-wand-magic-sparkles"></i> 差分预览 <span id="stge-wb-preview-count">(0)</span></button>
                             <button type="button" class="menu_button stge-sprite-view-btn" id="stge-wb-view-library" data-sprite-view="library"><i class="fa-solid fa-folder-open"></i> 立绘管理 <span id="stge-wb-library-count"></span></button>
-                            <button type="button" class="menu_button stge-sprite-view-btn" id="stge-wb-view-search" data-sprite-view="search"><i class="fa-solid fa-magnifying-glass"></i> 在线搜图 <span id="stge-wb-search-count"></span></button>
                         </div>
                         <div id="stge-wb-preview-tools" class="stge-sprite-bottom-tools">
                             <button type="button" class="menu_button" id="stge-wb-clear-results" title="清空当前差分预览列表"><i class="fa-solid fa-trash-can"></i> 清空预览</button>
@@ -192,43 +191,12 @@
                             <button type="button" class="menu_button" id="stge-wb-lib-send-selected" style="display:none;" title="将选中立绘送到差分预览进行二次改图"><i class="fa-solid fa-share-from-square"></i> 送去预览</button>
                             <button type="button" class="menu_button" id="stge-wb-lib-delete-selected" style="display:none;" title="批量删除选中的磁盘立绘"><i class="fa-solid fa-trash-can"></i> 批量删除</button>
                         </div>
-                        <div id="stge-wb-search-tools" class="stge-sprite-bottom-tools" style="display:none;">
-                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-provider" title="选择搜图图源">
-                                <option value="safebooru" selected>Safebooru</option>
-                                <option value="konachan">Konachan</option>
-                                <option value="yandere">Yande.re</option>
-                                <option value="wallhaven">Wallhaven</option>
-                            </select>
-                            <input type="text" class="text_pole stge-sprite-pic-query" id="stge-wb-sprite-pic-query" placeholder="英文标签，如 school_uniform, silver_hair..." />
-                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-cat" title="图库分类" style="display:none;">
-                                <option value="111" selected>全部分类</option>
-                                <option value="010">仅动漫</option>
-                                <option value="110">动漫+常规</option>
-                            </select>
-                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-orientation" title="画幅比例">
-                                <option value="any" selected>不限比例</option>
-                                <option value="portrait">仅竖图</option>
-                                <option value="landscape">仅横图</option>
-                            </select>
-                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-sort" title="排序方式">
-                                <option value="score" selected>热门/评分</option>
-                                <option value="latest">最新上传</option>
-                            </select>
-                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-rating" title="分级过滤">
-                                <option value="all" selected>全部分级</option>
-                                <option value="safe">仅全年龄</option>
-                            </select>
-                            <button type="button" class="menu_button" id="stge-wb-sprite-pic-go"><i class="fa-solid fa-magnifying-glass"></i> 搜索</button>
-                        </div>
                     </div>
                     <div id="stge-wb-results-grid" class="stge-results-grid">
                         <div class="stge-empty">点击“批量生成”或导入本地立绘后将在此展示差分预览</div>
                     </div>
                     <div id="stge-wb-library-grid" class="stge-results-grid" style="display:none;">
                         <div class="stge-empty">选择角色目录后将在此展示已有立绘</div>
-                    </div>
-                    <div id="stge-wb-search-grid" class="stge-sprite-search-wrap" style="display:none;">
-                        <div class="stge-empty">输入英文角色特征标签（如 <code>1girl silver_hair school_uniform</code>）搜索立绘参考图</div>
                     </div>
                 </div>
             </section>
@@ -361,39 +329,6 @@
                             <button type="button" class="menu_button stge-stage-mini-btn stge-stage-refresh-btn" title="刷新当前背景状态"><i class="fa-solid fa-rotate"></i></button>
                         </div>
                     </div>
-                </div>
-                <div class="stge-wb-block" style="margin-top:8px;">
-                    <div class="stge-block-title"><i class="fa-solid fa-images"></i> 在线背景搜索与收藏</div>
-                    <div class="stge-hint">搜索横屏空镜背景，支持点击放大预览、设为 AI 图生图参考图，点击「应用」直接设为当前舞台背景，或「收藏」永久保存到本地并加入上方背景标签映射。</div>
-                    <div class="stge-row-gap" style="margin-bottom:8px;flex-wrap:wrap;align-items:center;">
-                        <select id="stge-wb-pic-provider" class="text_pole" style="width:auto;min-width:112px;" title="图库来源">
-                            <option value="wallhaven">Wallhaven 壁纸</option>
-                            <option value="safebooru">Safebooru 空镜</option>
-                            <option value="konachan">Konachan 壁纸</option>
-                            <option value="yandere">Yande.re 原画</option>
-                        </select>
-                        <input type="text" id="stge-wb-pic-search-input" class="text_pole" placeholder="输入英文场景词，如 classroom, cafe, street, sunset..." style="flex:1;min-width:130px;" />
-                        <select id="stge-wb-pic-cat" class="text_pole" style="width:auto;min-width:96px;" title="图库分类">
-                            <option value="111" selected>全部分类</option>
-                            <option value="010">仅动漫 (Anime)</option>
-                            <option value="110">动漫 + 常规</option>
-                        </select>
-                        <select id="stge-wb-pic-ratio" class="text_pole" style="width:auto;min-width:100px;" title="画幅比例">
-                            <option value="all" selected>不限比例</option>
-                            <option value="16x9,16x10">仅横屏 16:9 / 16:10</option>
-                        </select>
-                        <select id="stge-wb-pic-sort" class="text_pole" style="width:auto;min-width:84px;" title="排序方式">
-                            <option value="relevance" selected>相关度</option>
-                            <option value="favorites">收藏最多</option>
-                            <option value="views">浏览最多</option>
-                            <option value="toplist">热门榜单</option>
-                        </select>
-                        <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap;" title="自动排除人物相关标签">
-                            <input type="checkbox" id="stge-wb-pic-empty-only" /> 只看空镜
-                        </label>
-                        <button type="button" class="menu_button" id="stge-wb-pic-search-btn" style="width:auto;white-space:nowrap;"><i class="fa-solid fa-magnifying-glass"></i> 搜索背景</button>
-                    </div>
-                    <div id="stge-wb-pic-search-results" class="stge-list-box" style="max-height:380px;"><div class="stge-empty">输入英文场景关键词搜索 Wallhaven 横屏空镜背景</div></div>
                 </div>
             </section>
 

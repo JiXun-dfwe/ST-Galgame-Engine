@@ -4,7 +4,6 @@ import { escapeHtml, readBlobAsDataUrl } from '../../core/utils.js';
 import { openImageLightbox } from '../../ui/floor-controls.js';
 import { getRequestHeaders } from '../../core/st-context.js';
 import { Popup } from '../../../../../popup.js';
-import { searchPictures, normalizePictureProvider } from './picture-search.js';
 
 const DEFAULT_BG_STYLE_PRESETS = [
     { id: 'galgame', name: '日系 Galgame 场景', prompt: '视觉小说背景插画，无人物，空镜，精致日系动漫场景美术', custom: false },
@@ -960,169 +959,6 @@ export function createBgEditor({
         }
 
 
-        const picProviderSel = modal.querySelector('#stge-wb-pic-provider');
-        const picSearchInput = modal.querySelector('#stge-wb-pic-search-input');
-        const picCatSel = modal.querySelector('#stge-wb-pic-cat');
-        const picRatioSel = modal.querySelector('#stge-wb-pic-ratio');
-        const picSortSel = modal.querySelector('#stge-wb-pic-sort');
-        const picEmptyChk = modal.querySelector('#stge-wb-pic-empty-only');
-        const picTagInput = modal.querySelector('#stge-wb-pic-search-tag');
-        const picSearchBtn = modal.querySelector('#stge-wb-pic-search-btn');
-        const picResultsEl = modal.querySelector('#stge-wb-pic-search-results');
-        const syncPicFilterVisibility = () => {
-            const isSb = picProviderSel?.value !== 'wallhaven';
-            if (picCatSel) picCatSel.style.display = isSb ? 'none' : '';
-            if (picRatioSel) picRatioSel.style.display = '';
-            if (picSortSel) picSortSel.style.display = isSb ? 'none' : '';
-            if (picSearchInput) {
-                picSearchInput.placeholder = isSb
-                    ? '输入英文标签(多个空格分隔)，如 classroom, living_room, school_hallway...'
-                    : '输入英文场景词，如 classroom, cafe, street, sunset...';
-            }
-        };
-        syncPicFilterVisibility();
-        picProviderSel?.addEventListener('change', syncPicFilterVisibility);
-        const persistBgMappingsNow = () => {
-            const s = getSettings();
-            const nextBg = {};
-            for (const r of (state.bgRows || [])) {
-                const k = String(r.tag || '').trim(), u = String(r.url || '').trim();
-                if (k && u) nextBg[k] = u;
-            }
-            const curScope = state.bgScopeKey || 'global';
-            if (curScope === 'global') s.bgMappings = nextBg;
-            else { s.scopedConfigs = s.scopedConfigs || {}; s.scopedConfigs[curScope] = s.scopedConfigs[curScope] || {}; s.scopedConfigs[curScope].bgMappings = nextBg; }
-            saveSettings();
-        };
-        const runPicSearch = async (targetPage = 1) => {
-            if (!picSearchInput || !picResultsEl) return;
-            const q = picSearchInput.value.trim();
-            if (!q) { window.toastr?.info('请输入英文场景关键词', 'ST Galgame Engine'); return; }
-            const provider = normalizePictureProvider(picProviderSel?.value, 'wallhaven');
-            const apiBase = `/api/plugins/picture-proxy/${provider}`;
-            const page = Math.max(1, Number(targetPage) || 1);
-            picResultsEl.innerHTML = '<div class="stge-empty">搜索中...</div>';
-            try {
-                const ratioVal = picRatioSel?.value || 'all';
-                const data = await searchPictures({
-                    provider,
-                    q,
-                    page,
-                    emptyOnly: Boolean(picEmptyChk?.checked),
-                    orientation: ratioVal === '16x9,16x10' ? 'landscape' : 'any',
-                    rating: 'all',
-                    categories: provider === 'wallhaven' ? (picCatSel?.value || '111') : undefined,
-                    ratios: provider === 'wallhaven' ? ratioVal : undefined,
-                    sorting: provider === 'wallhaven' ? (picSortSel?.value || 'relevance') : undefined,
-                });
-                const items = data.results;
-                const curPage = data.page;
-                const lastPage = data.lastPage;
-                const total = data.total;
-                if (!items.length) {
-                    picResultsEl.innerHTML = '<div class="stge-empty">未找到匹配图片，可尝试更换英文关键词或切换图源</div>';
-                    return;
-                }
-                picResultsEl.innerHTML = ''; picResultsEl.scrollTop = 0;
-                const grid = document.createElement('div');
-                grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;padding:4px;';
-                for (const item of items) {
-                    const card = document.createElement('div');
-                    card.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:6px;border:1px solid var(--SmartThemeBorderColor,rgba(255,255,255,0.12));background:rgba(0,0,0,0.18);';
-                    const { resolvedThumb, resolvedStream } = item;
-                    const targetTag = (picTagInput?.value || '').trim() || q.replace(/\s+/g, '_');
-
-                    const img = document.createElement('img');
-                    img.src = resolvedThumb; img.alt = item.id; img.loading = 'lazy';
-                    img.style.cssText = 'width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:4px;cursor:zoom-in;background:#111;';
-                    img.title = '点击查看大图';
-                    const provLabel = data.providerLabel;
-                    img.addEventListener('click', () => openImageLightbox(resolvedStream, `${provLabel} #${item.id} (${item.resolution})`));
-
-                    const metaDiv = document.createElement('div');
-                    metaDiv.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:11px;opacity:0.8;';
-                    metaDiv.textContent = `${item.resolution} · ★ ${item.favorites}`;
-
-                    const actRow = document.createElement('div');
-                    actRow.style.cssText = 'display:flex;gap:4px;flex-wrap:nowrap;align-items:center;';
-
-                    const refBtn = document.createElement('button');
-                    refBtn.type = 'button'; refBtn.className = 'menu_button';
-                    refBtn.style.cssText = 'flex:1;padding:4px 5px;font-size:11px;white-space:nowrap;';
-                    refBtn.title = '设为 AI 图生图参考图';
-                    refBtn.innerHTML = '<i class="fa-solid fa-image"></i> 参考';
-                    refBtn.addEventListener('click', () => {
-                        setBgRefImage(modal, resolvedStream, targetTag);
-                        window.toastr?.info('已设为 AI 图生图参考图', 'ST Galgame Engine');
-                    });
-
-                    const favBtn = document.createElement('button');
-                    favBtn.type = 'button'; favBtn.className = 'menu_button';
-                    favBtn.style.cssText = 'flex:1;padding:4px 5px;font-size:11px;white-space:nowrap;';
-                    favBtn.title = '永久收藏到本地并绑定到背景标签映射';
-                    favBtn.innerHTML = '<i class="fa-solid fa-star"></i> 收藏';
-                    favBtn.addEventListener('click', async () => {
-                        favBtn.disabled = true;
-                        try {
-                            const favResp = await fetch(`${apiBase}/favorite`, {
-                                method: 'POST',
-                                headers: getRequestHeaders({ 'Content-Type': 'application/json' }),
-                                body: JSON.stringify({ id: item.id, imageUrl: item.imageUrl || '', ext: item.ext || 'jpg' }),
-                            });
-                            const favData = await favResp.json().catch(() => null);
-                            if (!favResp.ok || !favData?.ok || !favData.favoriteUrl) throw new Error(favData?.error || '收藏失败');
-                            const finalTag = (picTagInput?.value || '').trim() || `${q.replace(/\s+/g, '_')}_${item.id}`;
-                            state.bgRows = state.bgRows || [];
-                            if (!state.bgRows.some(r => r.tag === finalTag && r.url === favData.favoriteUrl)) state.bgRows.push({ tag: finalTag, url: favData.favoriteUrl });
-                            renderBgList(modal); persistBgMappingsNow();
-                            favBtn.innerHTML = '<i class="fa-solid fa-check"></i> 已收藏';
-                            window.toastr?.success(`已永久收藏并绑定到 [${finalTag}]`, 'ST Galgame Engine');
-                        } catch (err) { favBtn.disabled = false; window.toastr?.error(err?.message || '收藏失败', 'ST Galgame Engine'); }
-                    });
-
-                    const dlBtn = document.createElement('button');
-                    dlBtn.type = 'button'; dlBtn.className = 'menu_button';
-                    dlBtn.style.cssText = 'width:auto;flex-shrink:0;padding:4px 7px;font-size:11px;';
-                    dlBtn.title = '下载原图'; dlBtn.innerHTML = '<i class="fa-solid fa-download"></i>';
-                    dlBtn.addEventListener('click', async () => {
-                        dlBtn.disabled = true; dlBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-                        try {
-                            const headers = getRequestHeaders();
-                            const r = await fetch(resolvedStream, { headers });
-                            if (!r.ok) { const e = await r.json().catch(() => null); throw new Error(e?.error || `HTTP ${r.status}`); }
-                            const blobUrl = URL.createObjectURL(await r.blob());
-                            const a = document.createElement('a'); a.href = blobUrl; a.download = `${provider}_${item.id}.${item.ext || 'jpg'}`;
-                            document.body.appendChild(a); a.click(); a.remove();
-                            setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-                        } catch (err) { window.toastr?.error('下载失败: ' + (err?.message || '网络错误'), 'ST Galgame Engine'); }
-                        finally { dlBtn.disabled = false; dlBtn.innerHTML = '<i class="fa-solid fa-download"></i>'; }
-                    });
-
-                    const applyBtn = document.createElement('button');
-                    applyBtn.type = 'button'; applyBtn.className = 'menu_button';
-                    applyBtn.style.cssText = 'flex:1;padding:4px 5px;font-size:11px;white-space:nowrap;';
-                    applyBtn.title = '直接应用为当前舞台背景';
-                    applyBtn.innerHTML = '<i class="fa-solid fa-check"></i> 应用';
-                    applyBtn.addEventListener('click', () => {
-                        onApplyCurrentBg?.(modal, resolvedStream);
-                    });
-
-                    actRow.append(applyBtn, refBtn, favBtn, dlBtn); card.append(img, metaDiv, actRow); grid.appendChild(card);
-                }
-                picResultsEl.appendChild(grid);
-                const pager = document.createElement('div');
-                pager.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-top:1px solid var(--SmartThemeBorderColor,rgba(255,255,255,0.12));margin-top:4px;';
-                const prevBtn = document.createElement('button'); prevBtn.type = 'button'; prevBtn.className = 'menu_button'; prevBtn.innerHTML = '<i class="fa-solid fa-chevron-left"></i> 上一页';
-                prevBtn.disabled = curPage <= 1; prevBtn.addEventListener('click', () => runPicSearch(curPage - 1));
-                const pageInfo = document.createElement('span'); pageInfo.style.cssText = 'font-size:12px;opacity:0.8;';
-                pageInfo.textContent = total > 0 ? `第 ${curPage} / ${lastPage} 页 (共 ${total} 张)` : `第 ${curPage} 页`;
-                const nextBtn = document.createElement('button'); nextBtn.type = 'button'; nextBtn.className = 'menu_button'; nextBtn.innerHTML = '下一页 <i class="fa-solid fa-chevron-right"></i>';
-                nextBtn.disabled = !data.hasMore; nextBtn.addEventListener('click', () => runPicSearch(curPage + 1));
-                pager.append(prevBtn, pageInfo, nextBtn); picResultsEl.appendChild(pager);
-            } catch (err) { picResultsEl.innerHTML = `<div class="stge-empty">搜索失败：${escapeHtml(err?.message || '请确认 picture-proxy 服务端插件已启动')}</div>`; }
-        };
-        picSearchBtn?.addEventListener('click', () => runPicSearch(1));
-        picSearchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runPicSearch(1); } });
 
         const handleBgUnbind = async () => {
             const key = state.bgScopeKey;
@@ -1215,12 +1051,51 @@ export function createBgEditor({
         renderBgList(modal);
     }
 
+    function addBgMapping(modal, tag, url) {
+        const cleanTag = String(tag || '').trim();
+        const cleanUrl = String(url || '').trim();
+        if (!cleanTag || !cleanUrl) return;
+        const s = getSettings();
+        const curScope = state.bgScopeKey || getChatScopeInfo(tavernBridge?.getContext?.()).key || 'global';
+        if (modal) {
+            state.bgRows = state.bgRows || [];
+            if (!state.bgRows.some((r) => r.tag === cleanTag && r.url === cleanUrl)) {
+                state.bgRows.push({ tag: cleanTag, url: cleanUrl });
+            }
+            renderBgList(modal);
+            const nextBg = {};
+            for (const r of state.bgRows) {
+                const k = String(r.tag || '').trim(), u = String(r.url || '').trim();
+                if (k && u) nextBg[k] = u;
+            }
+            if (curScope === 'global') s.bgMappings = nextBg;
+            else {
+                s.scopedConfigs = s.scopedConfigs || {};
+                s.scopedConfigs[curScope] = s.scopedConfigs[curScope] || {};
+                s.scopedConfigs[curScope].bgMappings = nextBg;
+            }
+        } else {
+            if (curScope === 'global') {
+                s.bgMappings = s.bgMappings || {};
+                s.bgMappings[cleanTag] = cleanUrl;
+            } else {
+                s.scopedConfigs = s.scopedConfigs || {};
+                s.scopedConfigs[curScope] = s.scopedConfigs[curScope] || {};
+                s.scopedConfigs[curScope].bgMappings = s.scopedConfigs[curScope].bgMappings || {};
+                s.scopedConfigs[curScope].bgMappings[cleanTag] = cleanUrl;
+            }
+        }
+        saveSettings();
+    }
+
     return {
         wire,
         loadScope,
         flushAutoSave,
         populateDatalist: populateBgDatalist,
         renderStylePresets: renderBgStylePresets,
+        setBgRefImage,
+        addBgMapping,
         getCurrentScope: () => state.bgScopeKey || 'global',
     };
 }

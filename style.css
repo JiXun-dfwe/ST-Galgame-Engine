@@ -4778,27 +4778,125 @@ dialog.stge-sub-modal::backdrop {
     margin: 0 !important;
     box-sizing: border-box !important;
 }
-.stge-sprite-pic-select {
+/* ===== 全局在线搜图悬浮按钮与悬浮窗 ===== */
+.stge-pic-fab {
+    position: fixed;
+    right: 16px;
+    bottom: 136px;
+    z-index: 100006;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: linear-gradient(135deg, #4b6cb7, #2b4585);
+    color: #fff;
+    font-size: 17px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.stge-pic-fab:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.1);
+}
+.stge-pic-fab.is-active {
+    border-color: var(--SmartThemeQuoteColor, #7eb8ff);
+    box-shadow: 0 0 0 2px rgba(126, 184, 255, 0.35), 0 6px 18px rgba(0, 0, 0, 0.48);
+}
+.stge-pic-drawer {
+    position: fixed;
+    top: 52px;
+    right: 16px;
+    width: min(560px, calc(100vw - 32px));
+    height: min(78vh, 760px);
+    z-index: 100005;
+    display: flex;
+    flex-direction: column;
+    border-radius: 12px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.18));
+    background: var(--SmartThemeBlurTintColor, rgba(18, 20, 26, 0.96));
+    color: var(--SmartThemeBodyColor, #eee);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(12px);
+    overflow: hidden;
+}
+.stge-pic-drawer.is-hidden {
+    display: none !important;
+}
+.stge-pic-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12));
+    background: rgba(255, 255, 255, 0.04);
+    cursor: move;
+    user-select: none;
+    touch-action: none;
+}
+.stge-pic-drawer-title {
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.stge-pic-close-btn {
+    width: 26px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+.stge-pic-drawer-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.1));
+}
+.stge-pic-bar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.stge-pic-ctrl {
     width: auto !important;
-    min-width: 102px !important;
-    height: 26px !important;
-    min-height: 26px !important;
+    min-width: 88px !important;
+    height: 28px !important;
+    min-height: 28px !important;
     padding: 0 6px !important;
-    font-size: 12px !important;
     margin: 0 !important;
+    font-size: 12px !important;
     box-sizing: border-box !important;
 }
-.stge-sprite-pic-query {
-    width: 210px !important;
-    height: 26px !important;
-    min-height: 26px !important;
+.stge-pic-query {
+    flex: 1 1 160px !important;
+    min-width: 120px !important;
+    height: 28px !important;
+    min-height: 28px !important;
     padding: 2px 8px !important;
-    font-size: 12px !important;
-    line-height: 20px !important;
     margin: 0 !important;
+    font-size: 12px !important;
     box-sizing: border-box !important;
 }
-.stge-sprite-pic-check {
+.stge-pic-go-btn {
+    width: auto !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 10px !important;
+    margin: 0 !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+}
+.stge-pic-chk {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -4808,26 +4906,26 @@ dialog.stge-sub-modal::backdrop {
     user-select: none;
     margin: 0 2px;
 }
-.stge-sprite-search-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+.stge-pic-drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 10px 10px;
 }
-.stge-sprite-search-grid {
+.stge-pic-drawer-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
 }
-.stge-sprite-search-card {
+.stge-pic-card {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     padding: 6px;
     border-radius: 6px;
     border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12));
-    background: rgba(0, 0, 0, 0.22);
+    background: rgba(0, 0, 0, 0.24);
 }
-.stge-sprite-search-thumb {
+.stge-pic-thumb {
     width: 100%;
     aspect-ratio: 1 / 1;
     object-fit: contain;
@@ -4835,35 +4933,45 @@ dialog.stge-sub-modal::backdrop {
     cursor: zoom-in;
     background: #111;
 }
-.stge-sprite-search-meta {
-    font-size: 11px;
-    opacity: 0.78;
+.stge-pic-meta {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    opacity: 0.8;
 }
-.stge-sprite-search-actions {
+.stge-pic-meta-left {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.stge-pic-actions {
     display: flex;
     gap: 4px;
 }
-.stge-sprite-search-actions .menu_button {
+.stge-pic-actions .menu_button {
     flex: 1;
     width: auto !important;
-    height: 26px;
-    min-height: 26px;
+    height: 25px;
+    min-height: 25px;
     padding: 0 5px !important;
     margin: 0 !important;
     font-size: 11px !important;
     white-space: nowrap;
 }
-.stge-sprite-search-pager {
+.stge-pic-actions .menu_button.stge-pic-icon-btn {
+    flex: 0 0 auto;
+    padding: 0 7px !important;
+}
+.stge-pic-drawer-pager {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
-    padding: 4px 0 2px;
+    padding: 10px 0 4px;
 }
-.stge-sprite-search-pager .menu_button {
+.stge-pic-drawer-pager .menu_button {
     width: auto !important;
     height: 26px;
     min-height: 26px;
@@ -4871,7 +4979,7 @@ dialog.stge-sub-modal::backdrop {
     margin: 0 !important;
     font-size: 12px !important;
 }
-.stge-sprite-search-page-info {
+.stge-pic-page-info {
     font-size: 12px;
     opacity: 0.82;
 }

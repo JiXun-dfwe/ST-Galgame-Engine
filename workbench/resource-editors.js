@@ -77,5 +77,7 @@ export function createResourceEditors({
         getActiveAudioChannel: () => audioEditor.getActiveChannel(),
         syncAudioSearchHint: (modal, ch, opts) => audioEditor.syncSearchHint(modal, ch, opts),
         triggerAudioSearch: (modal, ch, opts) => audioEditor.triggerAudioSearch(modal, ch, opts),
+        setBgRefImage: (modal, url, tag) => bgEditor.setBgRefImage(modal, url, tag),
+        addBgMapping: (modal, tag, url) => bgEditor.addBgMapping(modal, tag, url),
     };
 }

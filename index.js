@@ -29,6 +29,7 @@ import { AudioManager } from './engine/audio-manager.js';
 import { TtsRouter } from './engine/tts-router.js';
 import { CgOrchestrator } from './workbench/cg-orchestrator.js';
 import { createSpriteWorkbench } from './workbench/sprite-workbench.js';
+import { createPictureSearchDrawer } from './workbench/picture-search-drawer.js';
 import { createFloorControls } from './ui/floor-controls.js';
 import { createDirectiveConsole } from './ui/directive-console.js';
 import { createFloorProgressStore } from './core/floor-progress-store.js';
@@ -529,6 +530,7 @@ function initExtension() {
         },
     });
     runtime.spriteWorkbench = createSpriteWorkbench({ getSettings, saveSettings, runtime });
+    runtime.pictureSearchDrawer = createPictureSearchDrawer({ getSettings, saveSettings, runtime });
     runtime.directiveConsole = createDirectiveConsole({
         getSettings,
         runtime,
@@ -665,7 +667,7 @@ function initExtension() {
     runtime.directiveConsole.mount();
     registerSlashCommands();
     bindLifecycleEvents();
-    setTimeout(() => { runtime.floorControls?.injectButtonsForAllRenderedMessages(); runtime.directiveConsole?.mountToggleButton?.(); }, 400);
+    setTimeout(() => { runtime.floorControls?.injectButtonsForAllRenderedMessages(); runtime.directiveConsole?.mountToggleButton?.(); runtime.pictureSearchDrawer?.mount?.(); }, 400);
 
     const restoreFloorSnapshot = async (mesId) => {
         if (mesId === null || mesId === undefined || Number.isNaN(Number(mesId))) return;
