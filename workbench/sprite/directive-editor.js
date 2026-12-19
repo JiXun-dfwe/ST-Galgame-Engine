@@ -1,6 +1,6 @@
 import { DIRECTIVE_TOGGLE_DEFS, DEFAULT_ENABLED_DIRECTIVES } from '../../core/constants.js';
 import { DIRECTIVE_SPEC_MAP } from '../../core/prompt-injector.js';
-import { resolveScopedCustomDirectives } from '../../core/directive-registry.js';
+import { resolveScopedCustomDirectives, DIRECTIVE_CATEGORY_LABELS } from '../../core/directive-registry.js';
 import { escapeHtml } from '../../core/utils.js';
 import { openModalDialog, closeModalDialog, bindBackdropClose } from '../../ui/floor-controls.js';
 
@@ -46,7 +46,7 @@ function openDirectiveEditorModal(dirKey, onUpdated = null) {
     dialog.querySelector('#stge-dir-ed-title').textContent = `指令提示词 · ${def?.label || dirKey}`;
     dialog.querySelector('#stge-dir-ed-hint').textContent = isReadonlyMeta
         ? '该开关控制 @show / @hide 的滑入滑出参数注入（如需修改句式，请直接编辑主模板）。'
-        : `分组：${def?.group || '演出指令'} · 可直接修改注入给 AI 的该条规则文本`;
+        : `分组：${DIRECTIVE_CATEGORY_LABELS[def?.category] || '演出指令'} · 可直接修改注入给 AI 的该条规则文本`;
 
     const textEl = dialog.querySelector('#stge-dir-ed-text');
     const saveBtn = dialog.querySelector('#stge-dir-ed-save');

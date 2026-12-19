@@ -1,18 +1,8 @@
 export const EXTENSION_NAME = 'ST-Galgame-Engine';
 export const SNAPSHOT_KEY = 'galgameSnapshot';
 
-export const AT_DIRECTIVE_NAMES = Object.freeze([
-    'bg', 'bgm', 'amb', 'sfx', 'cg', 'costume', 'expr', 'show', 'hide',
-    'move', 'distance', 'frame', 'silhouette', 'portrait', 'camera', 'shake', 'flash',
-    'filter', 'weather', 'anim', 'banner', 'cutscene', 'wait', 'thought',
-    'ui', 'caption', 'title', 'cinema', 'vignette', 'eyelid', 'speed', 'autonext', 'textstyle', 'bgm_filter', 'bgm_vol', 'sfx_loop', 'cg_motion', 'overlay',
-    'choice', 'branch', 'endbranch', 'var', 'rand', 'slash', 'jump', 'ending',
-    'ghost_type', 'ui_hijack', 'fake_alert', 'choice_tamper', 'cursor', 'toast_whisper', 'backlog_glitch', 'meta_sense',
-    'lock',
-    'timer',
-    'if', 'else', 'endif', 'show_if', 'hide_if', 'roll',
-    'spotlight', 'bg_blur', 'parallax',
-]);
+import { AT_DIRECTIVE_NAMES, AUTO_RESET_DIRECTIVES, STAGE_POSITIONS, TRANSITION_PRESETS, DIRECTIVE_TOGGLE_DEFS, DEFAULT_ENABLED_DIRECTIVES, getChatScopeInfo, getScopedDirectiveConfig } from './directive-registry.js';
+export { AT_DIRECTIVE_NAMES, AUTO_RESET_DIRECTIVES, STAGE_POSITIONS, TRANSITION_PRESETS, DIRECTIVE_TOGGLE_DEFS, DEFAULT_ENABLED_DIRECTIVES, getChatScopeInfo, getScopedDirectiveConfig };
 
 export const CUE_TYPE = Object.freeze({
     BG: 'bg',
@@ -81,28 +71,6 @@ export const CUE_TYPE = Object.freeze({
     THOUGHT: 'thought',
     NARRATION: 'narration',
 });
-
-export const TRANSITION_PRESETS = Object.freeze([
-    'crossfade',
-    'fade_black',
-    'fade_white',
-    'blur_dissolve',
-    'wipe_left',
-    'wipe_right',
-    'iris_in',
-    'slide_left',
-    'slide_right',
-]);
-
-export const STAGE_POSITIONS = Object.freeze([
-    'far_left',
-    'left',
-    'center_left',
-    'center',
-    'center_right',
-    'right',
-    'far_right',
-]);
 
 export const STAGE_POSITION_X = Object.freeze({
     far_left: 12,
@@ -267,14 +235,13 @@ export function parseCameraDirective(args = []) {
 export const STAGE_FILTERS = Object.freeze(['off', 'sepia', 'noir', 'night', 'dream', 'blur', 'vignette']);
 export const STAGE_WEATHERS = Object.freeze(['off', 'rain', 'snow', 'fog', 'embers', 'dust', 'sakura', 'hearts']);
 export const STAGE_VIGNETTES = Object.freeze(['off', 'dark', 'red', 'pink']);
-export const STAGE_OVERLAYS = Object.freeze(['off', 'scanlines', 'film', 'speedlines', 'glitch', 'blood', 'dream']);
+export const STAGE_OVERLAYS = Object.freeze(['off', 'scanlines', 'film', 'glitch', 'blood', 'dream']);
 
 export function normalizeOverlayPreset(raw) {
     const v = String(raw || '').trim().toLowerCase().replace(/[\s\-]+/g, '_');
     if (!v || /^(off|none|clear|reset|关闭|无)$/.test(v)) return 'off';
     if (/^(scanlines|scanline|crt|tv|monitor|rec|扫描线|监控|录像)$/.test(v)) return 'scanlines';
     if (/^(film|grain|cinema|retro|old_film|胶片|颗粒|复古)$/.test(v)) return 'film';
-    if (/^(speedlines|speed_lines|speed|impact|focus_lines|速度线|集中线|冲击)$/.test(v)) return 'speedlines';
     if (/^(glitch|noise|static|corrupt|error|故障|花屏|干扰)$/.test(v)) return 'glitch';
     if (/^(blood|splatter|bleed|gore|血迹|溅血|血)$/.test(v)) return 'blood';
     if (/^(dream|bloom|halcyon|haze|glow|梦境|柔光|光晕)$/.test(v)) return 'dream';
@@ -503,63 +470,6 @@ export function parseFlashDirective(args = []) {
     return { color, durationMs };
 }
 
-export const DIRECTIVE_TOGGLE_DEFS = Object.freeze([
-    { key: 'cutscene', label: '@cutscene 转场幕', group: '舞台与节奏' },
-    { key: 'banner', label: '@banner 时空横幅', group: '舞台与节奏' },
-    { key: 'wait', label: '@wait 节奏停顿', group: '舞台与节奏' },
-    { key: 'speed', label: '@speed 打字速度', group: '舞台与节奏' },
-    { key: 'autonext', label: '@autonext 抢话连播', group: '舞台与节奏' },
-    { key: 'textstyle', label: '@textstyle 文字特效', group: '舞台与节奏' },
-    { key: 'bgm_filter', label: '@bgm_filter BGM 声场滤镜', group: '舞台与节奏' },
-    { key: 'bgm_vol', label: '@bgm_vol BGM 动态音量', group: '舞台与节奏' },
-    { key: 'sfx_loop', label: '@sfx_loop 循环音效', group: '舞台与节奏' },
-    { key: 'cg_motion', label: '@cg_motion CG 运镜', group: '镜头与视觉' },
-    { key: 'ui', label: '@ui 隐藏界面', group: '舞台与节奏' },
-    { key: 'caption', label: '@caption 居中大字独白', group: '舞台与节奏' },
-    { key: 'title', label: '@title 章节开幕标题', group: '舞台与节奏' },
-    { key: 'choice', label: '@choice 分支选项', group: '舞台与节奏' },
-    { key: 'portrait', label: '@portrait 特写窗', group: '舞台与节奏' },
-    { key: 'silhouette', label: '@silhouette 剪影', group: '舞台与节奏' },
-    { key: 'camera', label: '@camera 运镜', group: '镜头与视觉' },
-    { key: 'frame', label: '@frame 立绘景别', group: '镜头与视觉' },
-    { key: 'shake', label: '@shake 震屏', group: '镜头与视觉' },
-    { key: 'flash', label: '@flash 闪屏', group: '镜头与视觉' },
-    { key: 'filter', label: '@filter 画面滤镜', group: '镜头与视觉' },
-    { key: 'weather', label: '@weather 氛围粒子', group: '镜头与视觉' },
-    { key: 'cinema', label: '@cinema 电影黑边', group: '镜头与视觉' },
-    { key: 'vignette', label: '@vignette 边缘晕影', group: '镜头与视觉' },
-    { key: 'overlay', label: '@overlay 屏幕叠层', group: '镜头与视觉' },
-    { key: 'eyelid', label: '@eyelid 睁闭眼睑', group: '镜头与视觉' },
-    { key: 'anim', label: '@anim 立绘微动作', group: '立绘动作' },
-    { key: 'slide', label: '@show/hide 滑入滑出', group: '立绘动作' },
-    { key: 'slash', label: '@slash 酒馆斜杠命令', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'jump', label: '@jump 剧情锚点跳跃', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'ending', label: '@ending 结局落幕演出', group: '舞台与节奏', defaultEnabled: true },
-    { key: 'ghost_type', label: '@ghost_type 输入框幽灵打字', group: '入侵与第四面墙', defaultEnabled: false },
-    { key: 'ui_hijack', label: '@ui_hijack 宿主界面劫持', group: '入侵与第四面墙', defaultEnabled: false },
-    { key: 'fake_alert', label: '@fake_alert 伪造系统弹窗', group: '入侵与第四面墙', defaultEnabled: false },
-    { key: 'choice_tamper', label: '@choice_tamper 选项篡改', group: '入侵与第四面墙', defaultEnabled: false },
-    { key: 'cursor', label: '@cursor 光标与视线跟随', group: '入侵与第四面墙', defaultEnabled: false },
-    { key: 'toast_whisper', label: '@toast_whisper 私信气泡通知', group: '入侵与第四面墙', defaultEnabled: false },
-    { key: 'backlog_glitch', label: '@backlog_glitch 回看记录污染', group: '入侵与第四面墙', defaultEnabled: false },
-    { key: 'meta_sense', label: '@meta_sense 元行为抓包感知', group: '入侵与第四面墙', defaultEnabled: false },
-    { key: 'lock', label: '@lock 钥匙锁选项', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'timer', label: '@timer 限时抉择倒计时', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'if', label: '@if 条件分支开始', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'else', label: '@else 条件分支否则', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'endif', label: '@endif 条件分支结束', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'show_if', label: '@show_if 条件显示选项', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'hide_if', label: '@hide_if 条件隐藏选项', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'roll', label: '@roll 确定性掷骰写变量', group: '舞台与节奏', defaultEnabled: false },
-    { key: 'spotlight', label: '@spotlight 聚光灯聚焦压暗', group: '镜头与视觉', defaultEnabled: false },
-    { key: 'bg_blur', label: '@bg_blur 背景独立景深虚化', group: '镜头与视觉', defaultEnabled: false },
-    { key: 'parallax', label: '@parallax 鼠标微视差景深', group: '镜头与视觉', defaultEnabled: false },
-]);
-
-export const DEFAULT_ENABLED_DIRECTIVES = Object.freeze(
-    Object.fromEntries(DIRECTIVE_TOGGLE_DEFS.map(d => [d.key, d.defaultEnabled !== false]))
-);
-
 export const DEFAULT_EXPRESSIONS = Object.freeze([
     'neutral', 'joy', 'amusement', 'love', 'embarrassment', 'surprise',
     'curiosity', 'sadness', 'grief', 'anger', 'annoyance', 'fear',
@@ -773,24 +683,6 @@ export function ensureDefaultsInPlace(target, defaults = DEFAULT_SETTINGS) {
     return target;
 }
 
-export function getChatScopeInfo(ctx) {
-    if (!ctx) return { key: 'global', type: 'global', label: '全局默认', name: '全局默认' };
-    if (ctx.groupId) {
-        const gid = String(ctx.groupId);
-        const group = Array.isArray(ctx.groups) ? ctx.groups.find(g => String(g.id) === gid) : null;
-        const name = group?.name || gid;
-        return { key: `group:${gid}`, type: 'group', label: name, name };
-    }
-    const chars = Array.isArray(ctx.characters) ? ctx.characters : [];
-    if (ctx.characterId !== undefined && ctx.characterId !== null && chars[ctx.characterId]) {
-        const ch = chars[ctx.characterId];
-        const idPart = ch.avatar || ch.name || String(ctx.characterId);
-        const name = ch.name || idPart;
-        return { key: `char:${idPart}`, type: 'char', label: name, name };
-    }
-    return { key: 'global', type: 'global', label: '全局默认', name: '全局默认' };
-}
-
 export function getScopedBgMappings(settings, ctx) {
     const preferred = String(settings?.workbenchBgScope || '').trim();
     if (preferred === 'global') {
@@ -927,26 +819,6 @@ export function getScopedCgAlbum(settings, ctx) {
     }
     return settings?.cg?.album || [];
 }
-export const AUTO_RESET_DIRECTIVES = new Set([
-    'filter',
-    'weather',
-    'cinema',
-    'vignette',
-    'overlay',
-    'spotlight',
-    'bg_blur',
-    'parallax',
-    'camera',
-    'portrait',
-    'silhouette',
-    'bgm_filter',
-    'bgm_vol',
-    'sfx_loop',
-    'ui_hijack',
-    'cursor',
-    'backlog_glitch',
-]);
-
 export function getAutoResetMeta(cue) {
     if (!cue || !cue.type) return null;
     switch (cue.type) {
@@ -1147,48 +1019,6 @@ export const DEFAULT_TAKEOVER_BRANCH_PROMPT = [
     '请只基于玩家实际选中的分支继续向后推进剧情，切勿复述上一楼台词或提及未选中的分支。',
     '如需下一次抉择，请放在本段中段并附带 @branch 与后续缓冲台词，禁止末尾裸出 @choice。',
 ].join('\n');
-
-export function getScopedDirectiveConfig(settings, ctx = null) {
-    const preferred = String(settings?.workbenchDirectivesScope || '').trim();
-    const chatScope = getChatScopeInfo(ctx);
-    let activeKey = chatScope.key;
-    if (preferred === 'global') {
-        activeKey = 'global';
-    } else if (preferred) {
-        activeKey = preferred;
-    }
-    const sc = activeKey !== 'global' ? settings?.scopedConfigs?.[activeKey] : null;
-    const hasScoped = Boolean(
-        sc && (
-            sc.enabledDirectives !== undefined
-            || sc.directivePromptOverrides !== undefined
-            || sc.customDirectives !== undefined
-        )
-    );
-    if (hasScoped) {
-        return {
-            enabledDirectives: {
-                ...DEFAULT_ENABLED_DIRECTIVES,
-                ...(sc.enabledDirectives !== undefined ? sc.enabledDirectives : (settings?.enabledDirectives || {})),
-            },
-            directivePromptOverrides: sc.directivePromptOverrides !== undefined
-                ? (sc.directivePromptOverrides || {})
-                : (settings?.directivePromptOverrides || {}),
-            customDirectives: Array.isArray(sc.customDirectives) ? sc.customDirectives : [],
-            scopeKey: activeKey,
-            requestedScopeKey: activeKey,
-            isScoped: true,
-        };
-    }
-    return {
-        enabledDirectives: { ...DEFAULT_ENABLED_DIRECTIVES, ...(settings?.enabledDirectives || {}) },
-        directivePromptOverrides: settings?.directivePromptOverrides || {},
-        customDirectives: Array.isArray(settings?.customDirectives) ? settings.customDirectives : [],
-        scopeKey: 'global',
-        requestedScopeKey: activeKey,
-        isScoped: false,
-    };
-}
 
 export function getScopedPromptTemplates(settings, ctx = null) {
     const preferred = String(settings?.workbenchPromptScope || '').trim();

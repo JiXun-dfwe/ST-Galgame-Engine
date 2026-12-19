@@ -2918,18 +2918,6 @@ body.stge-enabled .stge-overlay-layer.is-active {
         repeating-radial-gradient(circle at 20% 30%, rgba(255, 245, 225, 0.03) 0px, rgba(0, 0, 0, 0.03) 2px, transparent 4px);
     animation: stge-overlay-film-flicker 0.24s steps(2) infinite;
 }
-.stge-overlay-layer[data-overlay="speedlines"] {
-    background:
-        repeating-conic-gradient(
-            from 0deg at 50% 50%,
-            rgba(255, 255, 255, 0) 0deg 4deg,
-            rgba(255, 255, 255, 0.16) 4.2deg 4.8deg,
-            rgba(255, 255, 255, 0) 5deg 9deg
-        );
-    -webkit-mask-image: radial-gradient(circle at center, transparent 36%, black 78%);
-    mask-image: radial-gradient(circle at center, transparent 36%, black 78%);
-    animation: stge-overlay-speedlines 0.35s steps(3) infinite;
-}
 .stge-overlay-layer[data-overlay="glitch"] {
     background:
         repeating-linear-gradient(
@@ -2962,8 +2950,6 @@ body.stge-enabled .stge-overlay-layer.is-active {
     0%, 100% { opacity: 0.92; }
     50% { opacity: 1; }
 }
-@keyframes stge-overlay-speedlines {
-    0% { transform: scale(1) rotate(0deg); }
     50% { transform: scale(1.03) rotate(1.5deg); }
     100% { transform: scale(1) rotate(-1.5deg); }
 }

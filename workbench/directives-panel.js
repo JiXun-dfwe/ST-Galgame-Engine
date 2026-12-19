@@ -3,6 +3,8 @@ import { Popup } from '../../../../popup.js';
 import { DEFAULT_ENABLED_DIRECTIVES, getChatScopeInfo } from '../core/constants.js';
 import {
     BUILTIN_DIRECTIVE_REGISTRY,
+    DIRECTIVE_CATEGORY_META,
+    DIRECTIVE_CATEGORY_LABELS,
     isBuiltinPromptEditable,
     compileDirectivesPrompt,
     formatBuiltinPromptSpec,
@@ -13,19 +15,11 @@ import {
 
 const CAT_OPTIONS = [
     { key: 'all', label: '全部' },
-    { key: 'custom', label: '自定义' },
-    { key: 'scene', label: '场景' },
-    { key: 'character', label: '角色' },
-    { key: 'camera', label: '镜头' },
-    { key: 'fx', label: '特效' },
-    { key: 'audio', label: '音频' },
-    { key: 'ui', label: '界面' },
-    { key: 'text', label: '文字' },
-    { key: 'flow', label: '流程' },
-    { key: 'meta', label: '入侵' },
+    { key: 'custom', label: DIRECTIVE_CATEGORY_LABELS.custom || '自定义' },
+    ...DIRECTIVE_CATEGORY_META.filter(c => c.key !== 'custom'),
 ];
 
-const CAT_LABEL_MAP = Object.fromEntries(CAT_OPTIONS.map(c => [c.key, c.label]));
+const CAT_LABEL_MAP = { all: '全部', ...DIRECTIVE_CATEGORY_LABELS };
 
 export function createDirectivesPanel({ getSettings, saveSettings, runtime, closeWorkbench }) {
     let activeCategory = 'all';

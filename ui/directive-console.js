@@ -6,22 +6,12 @@ import {
 import {
     resolveScopedCustomDirectives,
     searchDirectiveSpecs,
+    DIRECTIVE_CATEGORY_LABELS,
 } from '../core/directive-registry.js';
 import { resolveLatestSnapshot } from '../core/state-snapshot.js';
 import { FloorController } from '../engine/floor-controller.js';
 
-const CATEGORY_LABELS = {
-    scene: '场景',
-    character: '角色',
-    camera: '镜头',
-    fx: '特效',
-    audio: '音频',
-    ui: '界面',
-    text: '文字',
-    flow: '流程',
-    meta: '入侵',
-    custom: '自定义',
-};
+const CATEGORY_LABELS = DIRECTIVE_CATEGORY_LABELS;
 
 export function createDirectiveConsole({
     getSettings,

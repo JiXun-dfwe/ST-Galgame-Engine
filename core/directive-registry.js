@@ -1,12 +1,5 @@
-import {
-    AT_DIRECTIVE_NAMES,
-    AUTO_RESET_DIRECTIVES,
-    STAGE_POSITIONS,
-    TRANSITION_PRESETS,
-    DEFAULT_ENABLED_DIRECTIVES,
-    getChatScopeInfo,
-    getScopedDirectiveConfig,
-} from './constants.js';
+export const TRANSITION_PRESETS = Object.freeze(['crossfade', 'fade_black', 'fade_white', 'blur_dissolve', 'wipe_left', 'wipe_right', 'iris_in', 'slide_left', 'slide_right']);
+export const STAGE_POSITIONS = Object.freeze(['far_left', 'left', 'center_left', 'center', 'center_right', 'right', 'far_right']);
 
 export const DIRECTIVE_CATEGORIES = Object.freeze({
     SCENE: 'scene',
@@ -20,6 +13,20 @@ export const DIRECTIVE_CATEGORIES = Object.freeze({
     META: 'meta',
     CUSTOM: 'custom',
 });
+
+export const DIRECTIVE_CATEGORY_META = Object.freeze([
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.SCENE, label: '场景' }),
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.CHARACTER, label: '角色' }),
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.CAMERA, label: '镜头' }),
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.FX, label: '特效' }),
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.AUDIO, label: '音频' }),
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.UI, label: '界面' }),
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.TEXT, label: '文字' }),
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.FLOW, label: '流程' }),
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.META, label: '入侵' }),
+    Object.freeze({ key: DIRECTIVE_CATEGORIES.CUSTOM, label: '自定义' }),
+]);
+export const DIRECTIVE_CATEGORY_LABELS = Object.freeze(Object.fromEntries(DIRECTIVE_CATEGORY_META.map(c => [c.key, c.label])));
 
 export const PROMPT_CATEGORY_GROUPS = Object.freeze([
     { id: 'scene', label: '场景', categories: ['scene'] },
@@ -123,6 +130,7 @@ const reg = (name, category, description, {
     promptMode = 'core', // 'core' | 'toggle' | 'companion' | 'internal'
     companionOf = null,
     promptNote = '',
+    defaultEnabled = true,
 } = {}) => {
     const finalParams = lines && !params.some(x => x.name === 'lines')
         ? [...params, P_LINES]
@@ -146,6 +154,7 @@ const reg = (name, category, description, {
         promptMode,
         companionOf,
         promptNote,
+        defaultEnabled: defaultEnabled !== false,
         isBuiltin: true,
     });
 };
@@ -295,7 +304,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['镜头', '运镜', '推镜'],
         example: '@camera(zoom=1.3, pan=left, lines=2)',
     }),
-    reg('shake', 'fx', '触发瞬时震屏冲击。', {
+    reg('shake', 'camera', '触发瞬时震屏冲击。', {
         params: [
             p('强度', '震动强度', { enumRef: 'intensity', required: true }),
             p('target', '震动作用对象', { values: 'all/stage/sprite', kw: true }),
@@ -313,7 +322,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['闪屏', '闪白', '闪红'],
         example: '@flash(white, duration=0.25)',
     }),
-    reg('filter', 'fx', '设置全局画面色彩/氛围滤镜，跨回合保持。', {
+    reg('filter', 'fx', '设置全局画面色彩/氛围滤镜。', {
         params: [
             p('滤镜', '滤镜预设，off 关闭', { values: 'off/sepia/noir/night/dream/blur/vignette', required: true }),
         ],
@@ -330,7 +339,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['天气', '氛围', '粒子', '樱花', '下雨'],
         example: '@weather(rain, intensity=medium, lines=4)',
     }),
-    reg('cinema', 'fx', '上下压入电影宽银幕黑边，跨回合保持。', {
+    reg('cinema', 'camera', '上下压入电影宽银幕黑边。', {
         params: [
             p('开关', '开启或关闭黑边', { values: 'on/off', required: true }),
         ],
@@ -338,7 +347,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['电影黑边', '宽银幕'],
         example: '@cinema(on, lines=3)',
     }),
-    reg('vignette', 'fx', '屏幕边缘晕影（dark 压迫 / red 危险 / pink 心动），跨回合保持。', {
+    reg('vignette', 'fx', '屏幕边缘晕影（dark 压迫 / red 危险 / pink 心动）。', {
         params: [
             p('样式', '晕影配色，off 关闭', { values: 'dark/red/pink/off', required: true }),
         ],
@@ -346,13 +355,13 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['晕影', '暗角'],
         example: '@vignette(dark, lines=2)',
     }),
-    reg('overlay', 'fx', '全屏质感叠层（扫描线/胶片/速度线/故障/溅血/梦境），跨回合保持。', {
+    reg('overlay', 'fx', '全屏质感叠层（扫描线/胶片/故障/溅血/梦境）。', {
         params: [
-            p('叠层类型', '叠层预设，off 关闭', { values: 'scanlines/film/speedlines/glitch/blood/dream/off', required: true }),
+            p('叠层类型', '叠层预设，off 关闭', { values: 'scanlines/film/glitch/blood/dream/off', required: true }),
         ],
         inline: true, lines: true, promptMode: 'toggle',
-        aliases: ['叠层', '扫描线', '速度线', '故障'],
-        example: '@overlay(speedlines, lines=1)',
+        aliases: ['叠层', '扫描线', '故障'],
+        example: '@overlay(scanlines, lines=1)',
     }),
     reg('eyelid', 'fx', '第一人称上下眼睑闭合、睁开或眨眼演出。', {
         params: [
@@ -397,7 +406,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['循环音效'],
         example: '@sfx_loop(tick, lines=3)',
     }),
-    reg('bgm_filter', 'audio', '给当前 BGM 施加空间声场滤波（隔墙闷音/水下/收音机），跨回合保持。', {
+    reg('bgm_filter', 'audio', '给当前 BGM 施加空间声场滤波（隔墙闷音/水下/收音机）。', {
         params: [
             p('滤镜类型', '声场预设，off 恢复正常', { values: 'muffled/underwater/radio/off', required: true }),
         ],
@@ -405,7 +414,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['声场', 'bgm滤镜', '闷音', '水下'],
         example: '@bgm_filter(muffled, lines=2)',
     }),
-    reg('bgm_vol', 'audio', '临时压低或恢复 BGM 音量（如耳语或情绪高潮），跨回合保持。', {
+    reg('bgm_vol', 'audio', '临时压低或恢复 BGM 音量（如耳语或情绪高潮）。', {
         params: [
             p('音量', '相对音量倍率', { values: '0.0~1.0', required: true }),
             p('fade', '音量过渡秒数', { values: '秒数', kw: true }),
@@ -416,7 +425,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
     }),
 
     // --- UI ---
-    reg('ui', 'ui', '隐藏或恢复聊天框与顶栏以呈现纯画面演出，跨回合保持。', {
+    reg('ui', 'ui', '隐藏或恢复聊天框与顶栏以呈现纯画面演出。', {
         params: [
             p('状态', '隐藏或显示界面', { values: 'hide/show', required: true }),
         ],
@@ -554,7 +563,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('斜杠命令', '完整的 STScript 命令或 /run QR 名称', { values: '/命令 ...', required: true }),
             p('once', '同楼层仅执行一次（默认 true）', { values: 'true/false', kw: true, defaultValue: 'true' }),
         ],
-        inline: true, promptMode: 'toggle',
+        inline: true, promptMode: 'toggle', defaultEnabled: false,
         promptNote: '默认关闭；建议用自定义指令封装特定命令后再开启。',
         aliases: ['斜杠命令', '酒馆命令', 'stscript', 'qr', '快速回复'],
         example: '@slash(/echo 线索已记录)',
@@ -564,7 +573,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('锚点名', '目标 @choice 的 anchor 名称', { required: true }),
             p('once', '同楼层仅执行一次（默认 true）', { values: 'true/false', kw: true, defaultValue: 'true' }),
         ],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         promptNote: '跨楼跳跃前可用 @var(local:记忆=...) 记录轮回信息。',
         aliases: ['跳转', '回溯', '时空跳跃'],
         example: '@jump(天台抉择)',
@@ -585,7 +594,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('lock', '短暂锁定输入框', { values: 'true/false', kw: true }),
             p('send_label', '替换发送按钮悬停文案', { values: '文案', kw: true }),
         ],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['幽灵打字', '劫持输入'],
         example: '@ghost_type(我不会离开你的, lock=true, send_label=回答我)',
     }),
@@ -595,7 +604,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('文本', '替换文案', { required: false }),
         ],
         lines: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['劫持界面', '改标题'],
         example: '@ui_hijack(title, 不要关掉我, lines=2)',
     }),
@@ -606,7 +615,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('buttons', '竖线分隔的按钮列表', { values: '按钮1|按钮2', kw: true }),
             p('style', '弹窗风格', { values: 'native/system', kw: true }),
         ],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['假弹窗', '系统警告'],
         example: '@fake_alert(记忆校验失败, 检测到未授权的回溯行为, buttons=我错了|我错了, style=system)',
     }),
@@ -617,7 +626,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('text', 'rewrite 模式下的替换文案', { values: '文案', kw: true }),
             p('delay', 'force/countdown 毫秒数', { values: '毫秒', kw: true }),
         ],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['篡改选项', '选项劫持'],
         example: '@choice_tamper(rewrite, target=2, text=你不能选这个)',
     }),
@@ -626,7 +635,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('样式', '光标或视线跟随模式', { values: 'eye/glitch/hide/gaze/off', required: true }),
         ],
         lines: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['光标', '视线跟随'],
         example: '@cursor(eye, lines=2)',
     }),
@@ -636,7 +645,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('sender', '发送者名称', { values: '发送者', kw: true }),
             p('notify', '切后台时发系统通知', { values: 'true/false', kw: true }),
         ],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['私信提示', '角落气泡'],
         example: '@toast_whisper(别走太远, sender=她, notify=true)',
     }),
@@ -646,14 +655,14 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('文本', '批注或横幅红字', { required: false }),
         ],
         lines: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['污染记录', '涂黑历史'],
         example: '@backlog_glitch(strike, 你记错了, lines=3)',
     }),
     reg('meta_sense', 'meta', '被动记录玩家元行为（SL 回溯、重 roll、编辑/删除、犹豫、切后台、切角色、Esc/F5 等）到变量供模板读取。', {
         params: [],
         bare: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['元感知', '抓包'],
         example: '@meta_sense',
     }),
@@ -663,7 +672,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('钥匙ID', '解锁所需的钥匙标识', { required: true }),
             p('提示说明', '未解锁时的提示文案', { required: false }),
         ],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['锁选项', '上锁', '钥匙锁'],
         example: '@lock(2, 不在场证明, 质问她昨晚到底在哪里)',
     }),
@@ -672,27 +681,27 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('秒数', '倒计时秒数', { required: true }),
             p('超时选项序号', '超时自动选中的选项编号（默认最后一项）', { required: false }),
         ],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['倒计时', '限时选择', '限时'],
         example: '@timer(10, 3)',
     }),
     reg('if', 'flow', '按变量条件控制后续剧本执行（支持 ==/!=/</>/<=/>=/contains/&&/||/!），需配 @endif。', {
         params: [p('条件表达式', '如 好感度 >= 60 或 local:keys contains 不在场证明', { required: true })],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['如果', '条件'],
         example: '@if(好感度 >= 60)',
     }),
     reg('else', 'flow', '@if 条件不成立时的分支，位于 @if 与 @endif 之间。', {
         params: [],
         bare: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['否则'],
         example: '@else',
     }),
     reg('endif', 'flow', '结束最近的 @if 条件分支。', {
         params: [],
         bare: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['结束条件'],
         example: '@endif',
     }),
@@ -701,7 +710,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('选项序号', '要控制的选项编号（从 1 开始）', { required: true }),
             p('条件表达式', '如 local:keys contains 不在场证明', { required: true }),
         ],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['条件显示'],
         example: '@show_if(2, local:keys contains 不在场证明)',
     }),
@@ -710,7 +719,7 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('选项序号', '要控制的选项编号（从 1 开始）', { required: true }),
             p('条件表达式', '如 好感度 < 20', { required: true }),
         ],
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['条件隐藏'],
         example: '@hide_if(3, 好感度 < 20)',
     }),
@@ -721,35 +730,35 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
             p('once', '同楼层仅掷一次（默认 true）', { values: 'true/false', kw: true, defaultValue: 'true' }),
         ],
         inline: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['掷骰', '骰子'],
         example: '@roll(1d20, dice, once=false)',
     }),
-    reg('spotlight', 'fx', '聚光灯打亮指定角色并压暗背景与他人，跨回合保持。', {
+    reg('spotlight', 'fx', '聚光灯打亮指定角色并压暗背景与他人。', {
         params: [
             p('角色名', '要打亮的角色名，填 off 关闭', { required: true }),
             p('模式', '聚光灯风格', { values: 'soft/normal/dramatic' }),
         ],
         lines: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['聚光灯', '聚焦'],
         example: '@spotlight(Alice, dramatic, lines=2)',
     }),
-    reg('bg_blur', 'fx', '单独虚化背景层而保持立绘锐利，跨回合保持。', {
+    reg('bg_blur', 'scene', '单独虚化背景层而保持立绘锐利。', {
         params: [
             p('强度', '预设或 0-24 像素值，off 关闭', { values: 'off/light/medium/heavy|像素值', required: true }),
         ],
         lines: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['背景虚化', '景深'],
         example: '@bg_blur(medium, lines=3)',
     }),
-    reg('parallax', 'fx', '开启鼠标微视差景深（背景与立绘随鼠标轻移），跨回合保持。', {
+    reg('parallax', 'fx', '开启鼠标微视差景深（背景与立绘随鼠标轻移）。', {
         params: [
             p('强度', '预设或 0-3 数值，off 关闭', { values: 'off/subtle/normal/strong|0-3', required: true }),
         ],
         lines: true,
-        promptMode: 'toggle',
+        promptMode: 'toggle', defaultEnabled: false,
         aliases: ['视差', '景深视差'],
         example: '@parallax(subtle)',
     }),
@@ -759,6 +768,29 @@ export const BUILTIN_DIRECTIVE_MAP = Object.freeze(
     Object.fromEntries(BUILTIN_DIRECTIVE_REGISTRY.map(spec => [spec.name, spec]))
 );
 
+export const AT_DIRECTIVE_NAMES = Object.freeze(BUILTIN_DIRECTIVE_REGISTRY.map(spec => spec.name));
+export const AUTO_RESET_DIRECTIVES = new Set(BUILTIN_DIRECTIVE_REGISTRY.filter(spec => spec.supportsLines).map(spec => spec.name));
+export const DIRECTIVE_TOGGLE_DEFS = Object.freeze([
+    ...BUILTIN_DIRECTIVE_REGISTRY.filter(spec => spec.promptMode === 'toggle' && spec.promptKey).map(spec => Object.freeze({ key: spec.promptKey, label: `@${spec.name}`, category: spec.category, defaultEnabled: spec.defaultEnabled !== false })),
+    Object.freeze({ key: 'slide', label: '@show/hide 滑入滑出', category: DIRECTIVE_CATEGORIES.CHARACTER, defaultEnabled: true }),
+]);
+export const DEFAULT_ENABLED_DIRECTIVES = Object.freeze(Object.fromEntries(DIRECTIVE_TOGGLE_DEFS.map(d => [d.key, d.defaultEnabled !== false])));
+export function getChatScopeInfo(ctx) {
+    if (!ctx) return { key: 'global', type: 'global', label: '全局默认', name: '全局默认' };
+    if (ctx.groupId) { const gid = String(ctx.groupId); const group = Array.isArray(ctx.groups) ? ctx.groups.find(g => String(g.id) === gid) : null; const name = group?.name || gid; return { key: `group:${gid}`, type: 'group', label: name, name }; }
+    const chars = Array.isArray(ctx.characters) ? ctx.characters : [];
+    if (ctx.characterId !== undefined && ctx.characterId !== null && chars[ctx.characterId]) { const ch = chars[ctx.characterId]; const idPart = ch.avatar || ch.name || String(ctx.characterId); const name = ch.name || idPart; return { key: `char:${idPart}`, type: 'char', label: name, name }; }
+    return { key: 'global', type: 'global', label: '全局默认', name: '全局默认' };
+}
+export function getScopedDirectiveConfig(settings, ctx = null) {
+    const preferred = String(settings?.workbenchDirectivesScope || '').trim();
+    const chatScope = getChatScopeInfo(ctx);
+    let activeKey = preferred === 'global' ? 'global' : (preferred || chatScope.key);
+    const sc = activeKey !== 'global' ? settings?.scopedConfigs?.[activeKey] : null;
+    const hasScoped = Boolean(sc && (sc.enabledDirectives !== undefined || sc.directivePromptOverrides !== undefined || sc.customDirectives !== undefined));
+    if (hasScoped) return { enabledDirectives: { ...DEFAULT_ENABLED_DIRECTIVES, ...(sc.enabledDirectives !== undefined ? sc.enabledDirectives : (settings?.enabledDirectives || {})) }, directivePromptOverrides: sc.directivePromptOverrides !== undefined ? (sc.directivePromptOverrides || {}) : (settings?.directivePromptOverrides || {}), customDirectives: Array.isArray(sc.customDirectives) ? sc.customDirectives : [], scopeKey: activeKey, requestedScopeKey: activeKey, isScoped: true };
+    return { enabledDirectives: { ...DEFAULT_ENABLED_DIRECTIVES, ...(settings?.enabledDirectives || {}) }, directivePromptOverrides: settings?.directivePromptOverrides || {}, customDirectives: Array.isArray(settings?.customDirectives) ? settings.customDirectives : [], scopeKey: 'global', requestedScopeKey: activeKey, isScoped: false };
+}
 const BUILTIN_NAME_SET = new Set(AT_DIRECTIVE_NAMES);
 
 export function getBuiltinDirectiveSpec(name) {
@@ -867,7 +899,7 @@ export function compileDirectivesPrompt({
 
     const sharedParts = sharedEnumEntries.map(e => `${e.label}=${e.values}`);
     if (hasLinesDirective) {
-        sharedParts.push('lines=N 表示播完 N 句台词后自动复原');
+        sharedParts.push('lines=N 表示播完 N 句台词后自动复原；省略则持续保持，直至传 off/reset 或被新指令覆盖');
     }
     const sharedParamsLine = sharedParts.length > 0
         ? `- 公共参数：${sharedParts.join('；')}。`

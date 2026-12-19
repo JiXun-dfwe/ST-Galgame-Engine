@@ -714,7 +714,6 @@ export class StageRenderer {
             if (type === 'embers') return { x: Math.random() * w, y: scatterY ? Math.random() * h : h + 15, r: 1.2 + Math.random() * 2.4, vx: (Math.random() - 0.35) * 0.9, vy: -(1.2 + Math.random() * 2.2), phase: Math.random() * 6.28, a: 0.55 + Math.random() * 0.4 };
             if (type === 'sakura') return { x: Math.random() * w, y: scatterY ? Math.random() * h : -15, r: 4 + Math.random() * 4.5, vx: -0.7 - Math.random() * 0.9, vy: 1.0 + Math.random() * 1.2, rot: Math.random() * 6.28, vrot: (Math.random() - 0.5) * 0.05, a: 0.55 + Math.random() * 0.35 };
             if (type === 'hearts') return { x: Math.random() * w, y: scatterY ? Math.random() * h : h + 20, r: 5.5 + Math.random() * 6.5, vx: (Math.random() - 0.5) * 0.4, vy: -(0.65 + Math.random() * 1.05), phase: Math.random() * 6.28, rot: (Math.random() - 0.5) * 0.45, vrot: (Math.random() - 0.5) * 0.012, a: 0.48 + Math.random() * 0.38, red: Math.random() < 0.65 };
-            if (type === 'speedlines') return { angle: Math.random() * 6.28, dist: 0.26 + Math.random() * 0.25, w: 1 + Math.random() * 2.2, a: 0.14 + Math.random() * 0.22 };
             return { x: Math.random() * w, y: Math.random() * h, r: 1 + Math.random() * 2.2, vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.35, phase: Math.random() * 6.28, a: 0.2 + Math.random() * 0.35 };
         };
 
@@ -913,7 +912,7 @@ export class StageRenderer {
     setOverlay(preset = 'off') {
         if (!this.overlayLayerEl) return;
         const clean = String(preset || 'off').trim().toLowerCase();
-        const valid = ['scanlines', 'film', 'speedlines', 'glitch', 'blood', 'dream'];
+        const valid = ['scanlines', 'film', 'glitch', 'blood', 'dream'];
         if (valid.includes(clean)) {
             this.overlayLayerEl.dataset.overlay = clean;
             this.overlayLayerEl.classList.add('is-active');
