@@ -49,6 +49,7 @@ export class DialoguePlayer {
         this._pendingChoiceTimer = null;
         this._pendingChoiceVisibility = [];
         this._ifStack = [];
+        this._pipe = '';
 
         this._bindGlobalEvents();
     }
@@ -534,6 +535,7 @@ export class DialoguePlayer {
         this._pendingChoiceTimer = null;
         this._pendingChoiceVisibility = [];
         this._ifStack = [];
+        this._pipe = '';
         this.ttsRouter?.abortAll();
         this.streamingPlayer?.teardown();
     }
@@ -591,7 +593,7 @@ export class DialoguePlayer {
         if (session !== this._sessionId) return;
         // Conditional flow control: @if / @else / @endif
         const isIfActive = () => !this._ifStack.length || (this._ifStack[this._ifStack.length - 1].parentActive && (this._ifStack[this._ifStack.length - 1].inElse ? !this._ifStack[this._ifStack.length - 1].condMet : this._ifStack[this._ifStack.length - 1].condMet));
-        const resolveVar = (path) => window.STGalgameEngine?.resolveVarValue?.(path, mesId);
+        const resolveVar = (path) => String(path || '').trim() === 'pipe' ? this._pipe : window.STGalgameEngine?.resolveVarValue?.(path, mesId);
         if (cue.type === CUE_TYPE.IF) {
             const parentActive = isIfActive();
             const condMet = parentActive ? evaluateCondition(cue.expr, resolveVar) : false;
@@ -924,7 +926,9 @@ export class DialoguePlayer {
                     once: cue.once !== false,
                     force: Boolean(cue._debugForceSlash),
                 });
-                if (res && !res.ok && !res.skipped) {
+                if (res && res.ok && !res.skipped) {
+                    this._pipe = res.pipe ?? '';
+                } else if (res && !res.ok && !res.skipped) {
                     this.stageRenderer?.showToast(`斜杠命令失败：${res.reason || displayCmd}`);
                 }
                 break;
@@ -993,6 +997,7 @@ export class DialoguePlayer {
             }
             case CUE_TYPE.ROLL: {
                 const rolled = rollDiceExpression(cue.expr || '1d100');
+                this._pipe = rolled.total;
                 if (cue.varPath) {
                     const isOnce = cue.once !== false;
                     await this.tavernBridge?.applyVariableMutation?.({
