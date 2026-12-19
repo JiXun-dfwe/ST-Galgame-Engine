@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_ENABLED_DIRECTIVES, CUE_TYPE, AUTO_RESET_DIRECTIVES, getAutoResetMeta } from '../core/constants.js';
 import { parseScriptWithErrors } from '../core/script-parser.js';
+import { createEmptySnapshot, applySingleCueToSnapshot } from '../core/state-snapshot.js';
 
 describe('core/stage-fx directives (@spotlight, @bg_blur, @speedlines, @parallax)', () => {
     it('registers all 4 stage-fx directives with defaultEnabled=false and AUTO_RESET support', () => {
@@ -50,5 +51,26 @@ Alice：测试演出。
         assert.equal(getAutoResetMeta(cues[6]).isReset, true);
         assert.equal(getAutoResetMeta(cues[7]).isReset, true);
         assert.equal(getAutoResetMeta(cues[8]).isReset, true);
+    });
+
+    it('tracks and resets @spotlight, @bg_blur, @speedlines, and @parallax in stage snapshots', () => {
+        const snap = createEmptySnapshot();
+        applySingleCueToSnapshot(snap, { type: CUE_TYPE.SPOTLIGHT, speaker: 'Alice', mode: 'dramatic' });
+        applySingleCueToSnapshot(snap, { type: CUE_TYPE.BG_BLUR, strength: 8 });
+        applySingleCueToSnapshot(snap, { type: CUE_TYPE.SPEEDLINES, style: 'focus' });
+        applySingleCueToSnapshot(snap, { type: CUE_TYPE.PARALLAX, strength: 1 });
+        assert.deepEqual(snap.spotlight, { speaker: 'Alice', mode: 'dramatic' });
+        assert.equal(snap.bgBlur, 8);
+        assert.equal(snap.speedlines, 'focus');
+        assert.equal(snap.parallax, 1);
+
+        applySingleCueToSnapshot(snap, { type: CUE_TYPE.SPOTLIGHT, speaker: 'off', mode: 'off' });
+        applySingleCueToSnapshot(snap, { type: CUE_TYPE.BG_BLUR, strength: 0 });
+        applySingleCueToSnapshot(snap, { type: CUE_TYPE.SPEEDLINES, style: 'off' });
+        applySingleCueToSnapshot(snap, { type: CUE_TYPE.PARALLAX, strength: 0 });
+        assert.equal(snap.spotlight, null);
+        assert.equal(snap.bgBlur, 0);
+        assert.equal(snap.speedlines, null);
+        assert.equal(snap.parallax, 0);
     });
 });

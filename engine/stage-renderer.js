@@ -183,6 +183,9 @@ export class StageRenderer {
         this.vignetteLayerEl = hud.querySelector('.stge-vignette-layer');
         this.overlayLayerEl = hud.querySelector('.stge-overlay-layer');
         this.speedlinesLayerEl = hud.querySelector('.stge-speedlines-layer');
+        this._activeSpotlight = null;
+        this._activeBgBlur = 0;
+        this._activeSpeedlines = 'off';
         this._parallaxStrength = 0;
         this._parallaxRaf = 0;
         this._parallaxHandler = null;
@@ -950,6 +953,7 @@ export class StageRenderer {
         const slots = document.querySelectorAll('#prome-stage .prome-actor-slot');
         slots.forEach((slot) => slot.classList.remove('stge-spotlight-target'));
         if (isOff) {
+            this._activeSpotlight = null;
             document.body.classList.remove('stge-spotlight-active');
             delete document.body.dataset.stgeSpotlightMode;
             return;
@@ -962,12 +966,15 @@ export class StageRenderer {
                 slot.classList.add('stge-spotlight-target');
             }
         });
-        document.body.dataset.stgeSpotlightMode = ['soft', 'normal', 'dramatic'].includes(cleanMode) ? cleanMode : 'normal';
+        const modeVal = ['soft', 'normal', 'dramatic'].includes(cleanMode) ? cleanMode : 'normal';
+        this._activeSpotlight = { speaker: cleanSpeaker, mode: modeVal };
+        document.body.dataset.stgeSpotlightMode = modeVal;
         document.body.classList.add('stge-spotlight-active');
     }
 
     setBgBlur(strength = 0) {
         const px = Math.max(0, Math.min(24, Number(strength) || 0));
+        this._activeBgBlur = px;
         if (px <= 0) {
             document.body.classList.remove('stge-bg-blur-active');
             document.body.style.removeProperty('--stge-bg-blur');
@@ -981,10 +988,12 @@ export class StageRenderer {
         if (!this.speedlinesLayerEl) return;
         const clean = String(style || 'off').trim().toLowerCase();
         if (['focus', 'rush', 'dark'].includes(clean)) {
+            this._activeSpeedlines = clean;
             this.speedlinesLayerEl.dataset.style = clean;
             this.speedlinesLayerEl.classList.add('is-active');
             this.speedlinesLayerEl.setAttribute('aria-hidden', 'false');
         } else {
+            this._activeSpeedlines = 'off';
             delete this.speedlinesLayerEl.dataset.style;
             this.speedlinesLayerEl.classList.remove('is-active');
             this.speedlinesLayerEl.setAttribute('aria-hidden', 'true');
@@ -1653,6 +1662,10 @@ export class StageRenderer {
         this.setCinema(Boolean(snapshot.cinema));
         this.setVignette(snapshot.vignette || 'off');
         this.setOverlay(snapshot.overlay || 'off');
+        this.setSpotlight(snapshot.spotlight?.speaker || 'off', snapshot.spotlight?.mode || 'normal');
+        this.setBgBlur(snapshot.bgBlur || 0);
+        this.setSpeedlines(snapshot.speedlines || 'off');
+        this.setParallax(snapshot.parallax || 0);
         this.setEyelid(snapshot.eyelid === 'closed' ? 'close' : 'open');
         if (snapshot.portrait?.speaker) {
             await this.showPortrait(snapshot.portrait.speaker, snapshot.portrait.expression || 'neutral', {
