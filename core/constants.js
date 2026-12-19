@@ -10,6 +10,7 @@ export const AT_DIRECTIVE_NAMES = Object.freeze([
     'ghost_type', 'ui_hijack', 'fake_alert', 'choice_tamper', 'cursor', 'toast_whisper', 'backlog_glitch', 'meta_sense',
     'lock',
     'timer',
+    'if', 'else', 'endif', 'show_if', 'hide_if', 'roll',
 ]);
 
 export const CUE_TYPE = Object.freeze({
@@ -66,6 +67,12 @@ export const CUE_TYPE = Object.freeze({
     BACKLOG_GLITCH: 'backlog_glitch',
     LOCK: 'lock',
     TIMER: 'timer',
+    IF: 'if',
+    ELSE: 'else',
+    ENDIF: 'endif',
+    SHOW_IF: 'show_if',
+    HIDE_IF: 'hide_if',
+    ROLL: 'roll',
     DIALOGUE: 'dialogue',
     THOUGHT: 'thought',
     NARRATION: 'narration',
@@ -535,6 +542,12 @@ export const DIRECTIVE_TOGGLE_DEFS = Object.freeze([
     { key: 'meta_sense', label: '@meta_sense 元行为抓包感知', group: '入侵与第四面墙', defaultEnabled: false },
     { key: 'lock', label: '@lock 钥匙锁选项', group: '舞台与节奏', defaultEnabled: false },
     { key: 'timer', label: '@timer 限时抉择倒计时', group: '舞台与节奏', defaultEnabled: false },
+    { key: 'if', label: '@if 条件分支开始', group: '舞台与节奏', defaultEnabled: false },
+    { key: 'else', label: '@else 条件分支否则', group: '舞台与节奏', defaultEnabled: false },
+    { key: 'endif', label: '@endif 条件分支结束', group: '舞台与节奏', defaultEnabled: false },
+    { key: 'show_if', label: '@show_if 条件显示选项', group: '舞台与节奏', defaultEnabled: false },
+    { key: 'hide_if', label: '@hide_if 条件隐藏选项', group: '舞台与节奏', defaultEnabled: false },
+    { key: 'roll', label: '@roll 确定性掷骰写变量', group: '舞台与节奏', defaultEnabled: false },
 ]);
 
 export const DEFAULT_ENABLED_DIRECTIVES = Object.freeze(

@@ -672,6 +672,51 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['倒计时', '限时选择', '限时'],
         example: '@timer(10, 3)',
     }),
+    reg('if', 'flow', '根据变量条件决定是否执行后续剧本，支持 ==/!=/</>/<=/>=/contains/&&/||/! 与括号，需搭配 @endif 结束。', {
+        params: [p('条件表达式', '如 好感度 >= 60 或 local:keys contains 不在场证明', { required: true })],
+        promptMode: 'toggle',
+        aliases: ['如果', '条件'],
+        example: '@if(好感度 >= 60)',
+    }),
+    reg('else', 'flow', '@if 条件不成立时执行的分支（可选），位于 @if 与 @endif 之间。', {
+        params: [],
+        promptMode: 'toggle',
+        aliases: ['否则'],
+        example: '@else',
+    }),
+    reg('endif', 'flow', '结束最近的 @if 条件分支。', {
+        params: [],
+        promptMode: 'toggle',
+        aliases: ['结束条件'],
+        example: '@endif',
+    }),
+    reg('show_if', 'flow', '给紧接着的 @choice 指定选项设置显示条件：条件不满足时完全隐藏该选项（与 @lock 明牌灰显互补）。', {
+        params: [
+            p('选项序号', '要控制的选项编号（从1开始）', { required: true }),
+            p('条件表达式', '如 local:keys contains 不在场证明', { required: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['条件显示'],
+        example: '@show_if(2, local:keys contains 不在场证明)',
+    }),
+    reg('hide_if', 'flow', '给紧接着的 @choice 指定选项设置隐藏条件：条件满足时完全隐藏该选项。', {
+        params: [
+            p('选项序号', '要控制的选项编号（从1开始）', { required: true }),
+            p('条件表达式', '如 好感度 < 20', { required: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['条件隐藏'],
+        example: '@hide_if(3, 好感度 < 20)',
+    }),
+    reg('roll', 'flow', '在前端执行确定性真随机掷骰（如 1d20、2d6+3、d100），并将结果写入指定变量（支持楼层/MVU、local:、global:）。', {
+        params: [
+            p('骰子表达式', '如 1d20、2d6+3、d100', { required: true }),
+            p('目标变量', '写入结果的变量路径，如 local:dice 或 骰点', { required: true }),
+        ],
+        promptMode: 'toggle',
+        aliases: ['掷骰', '骰子'],
+        example: '@roll(1d20, local:dice)',
+    }),
 ]);
 
 export const BUILTIN_DIRECTIVE_MAP = Object.freeze(

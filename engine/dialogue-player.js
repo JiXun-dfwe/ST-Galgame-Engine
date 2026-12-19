@@ -5,6 +5,7 @@ import { isTimelinesModalOpen } from '../core/timelines-bridge.js';
 import { isBranchTreeModalOpen } from '../ui/branch-tree-modal.js';
 import { applyChoiceLocksToOverlay } from '../core/lock-system.js';
 import { computeTimerChoiceId, attachChoiceTimer } from '../core/timer-system.js';
+import { evaluateCondition, applyChoiceVisibilityToOverlay, rollDiceExpression } from '../core/condition-eval.js';
 
 /**
  * Unified Event-Driven Stage / Audio / TTS Controller.
@@ -46,6 +47,8 @@ export class DialoguePlayer {
         this._branchSaveTimer = null;
         this._pendingChoiceLocks = [];
         this._pendingChoiceTimer = null;
+        this._pendingChoiceVisibility = [];
+        this._ifStack = [];
 
         this._bindGlobalEvents();
     }
@@ -529,6 +532,8 @@ export class DialoguePlayer {
         this.metaEffects?.resetTransient?.();
         this._pendingChoiceLocks = [];
         this._pendingChoiceTimer = null;
+        this._pendingChoiceVisibility = [];
+        this._ifStack = [];
         this.ttsRouter?.abortAll();
         this.streamingPlayer?.teardown();
     }
@@ -584,6 +589,24 @@ export class DialoguePlayer {
         if (!cue?.type || !this.getSettings().enabled || session !== this._sessionId) return;
         if (this._rewindPromise) await this._rewindPromise;
         if (session !== this._sessionId) return;
+        // Conditional flow control: @if / @else / @endif
+        const isIfActive = () => !this._ifStack.length || (this._ifStack[this._ifStack.length - 1].parentActive && (this._ifStack[this._ifStack.length - 1].inElse ? !this._ifStack[this._ifStack.length - 1].condMet : this._ifStack[this._ifStack.length - 1].condMet));
+        const resolveVar = (path) => window.STGalgameEngine?.resolveVarValue?.(path, mesId);
+        if (cue.type === CUE_TYPE.IF) {
+            const parentActive = isIfActive();
+            const condMet = parentActive ? evaluateCondition(cue.expr, resolveVar) : false;
+            this._ifStack.push({ parentActive, condMet, inElse: false });
+            return;
+        }
+        if (cue.type === CUE_TYPE.ELSE) {
+            if (this._ifStack.length) this._ifStack[this._ifStack.length - 1].inElse = true;
+            return;
+        }
+        if (cue.type === CUE_TYPE.ENDIF) {
+            if (this._ifStack.length) this._ifStack.pop();
+            return;
+        }
+        if (!isIfActive()) return;
         this._syncBranchCueToSnapshot(cue, mesId);
         if (mesId !== null && mesId !== undefined) this.setActiveFloor(mesId);
         this.audioManager?.unlock();
@@ -823,6 +846,8 @@ export class DialoguePlayer {
                 const chosenLabels = Array.isArray(anchorInfo?.chosen) ? anchorInfo.chosen : [];
                 const tamper = this.metaEffects?.consumeChoiceTamper?.() || null;
                 const locks = this._pendingChoiceLocks.splice(0, this._pendingChoiceLocks.length);
+                const visRules = this._pendingChoiceVisibility.splice(0, this._pendingChoiceVisibility.length);
+                const applyVisibility = visRules.length ? (el) => applyChoiceVisibilityToOverlay(el, visRules, resolveVar) : null;
                 window.STGalgameEngine?.prunePendingLocks?.();
                 const localKeys = window.STGalgameEngine?.getLocalKeys?.() || [];
                 const applyLocks = locks.length ? (el) => applyChoiceLocksToOverlay(el, locks, localKeys) : null;
@@ -837,7 +862,7 @@ export class DialoguePlayer {
                         onPick,
                     })
                     : null;
-                const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels, tamper, attachTamper: this.metaEffects?.attachChoiceTamper, applyLocks, attachTimer });
+                const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels, tamper, attachTamper: this.metaEffects?.attachChoiceTamper, applyLocks, applyVisibility, attachTimer });
                 if (!picked || session !== this._sessionId) break;
                 const settings = this.getSettings();
                 const pickedLabel = picked.label || picked.raw;
@@ -953,6 +978,30 @@ export class DialoguePlayer {
             }
             case CUE_TYPE.TIMER: {
                 this._pendingChoiceTimer = { seconds: cue.seconds || 10, target: cue.target || 0 };
+                break;
+            }
+            case CUE_TYPE.SHOW_IF:
+            case CUE_TYPE.HIDE_IF: {
+                if (cue.expr) {
+                    this._pendingChoiceVisibility.push({
+                        mode: cue.type === CUE_TYPE.SHOW_IF ? 'show' : 'hide',
+                        target: cue.target || 1,
+                        expr: cue.expr,
+                    });
+                }
+                break;
+            }
+            case CUE_TYPE.ROLL: {
+                const rolled = rollDiceExpression(cue.expr || '1d100');
+                if (cue.varPath) {
+                    await this.tavernBridge?.applyVariableMutation?.({
+                        path: cue.varPath,
+                        op: 'assign',
+                        value: rolled.total,
+                        once: true,
+                        cueKey: `roll:${cue.expr}:${cue.varPath}`,
+                    }, mesId);
+                }
                 break;
             }
             case CUE_TYPE.LOCK: {

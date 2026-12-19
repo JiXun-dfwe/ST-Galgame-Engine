@@ -28,14 +28,14 @@ import {
 import { normalizeCustomDirectiveDef } from './directive-registry.js';
 
 const _AT_ALL_SET = new Set(AT_DIRECTIVE_NAMES.map(n => n.toLowerCase()));
-const _AT_INLINE_PATTERN = AT_DIRECTIVE_NAMES.filter(n => n !== 'endbranch').join('|');
+const _AT_INLINE_PATTERN = AT_DIRECTIVE_NAMES.filter(n => n !== 'endbranch' && n !== 'else' && n !== 'endif').join('|');
 const RE_DLG_NAME_EXPR = /^([^\s:：()（）@\[\]]{1,24})\s*[（(]([a-zA-Z0-9_\-\u4e00-\u9fff]+)[)）]\s*(?:[:：]\s*|(?=「|『|"|“|（|\())([\s\S]+)$/;
 const RE_DLG_NAME_ONLY = /^([^\s:：()（）@\[\]]{1,24})\s*[:：]\s*([\s\S]+)$/;
 const RE_DLG_STICKY_EXPR = /^[（(]([a-zA-Z0-9_\-\u4e00-\u9fff]+)[)）]\s*(?:[:：]\s*|(?=「|『|"|“|（|\())([\s\S]+)$/;
 const RE_DLG_STICKY_QUOTE = /^「([\s\S]+)」$/;
 const RE_DLG_STICKY_THOUGHT = /^（([\s\S]+)）$/;
 
-export const CUE_TAG_STRIP_REGEX = new RegExp(`@(?:(?:${_AT_INLINE_PATTERN})\\s*[\\(（][^\\)）]*[\\)）]|endbranch(?:\\s*[\\(（][^\\)）]*[\\)）])?)`, 'gi');
+export const CUE_TAG_STRIP_REGEX = new RegExp(`@(?:(?:${_AT_INLINE_PATTERN})\\s*[\\(（][^\\)）]*[\\)）]|(?:endbranch|else|endif)(?:\\s*[\\(（][^\\)）]*[\\)）])?)`, 'gi');
 
 function _findMatchingDirectiveParen(str, openIdx, respectQuotes = true) {
     let depth = 1, quote = '';
@@ -73,7 +73,7 @@ export function scanAtDirectiveCalls(text, { allowedNames = _AT_ALL_SET, allowBa
                 continue;
             }
         }
-        if (allowBare || cmd === 'endbranch' || cmd === 'autonext') {
+        if (allowBare || cmd === 'endbranch' || cmd === 'else' || cmd === 'endif' || cmd === 'autonext') {
             results.push({ cmd, rawInner: '', rawTag: nm[0], start: i, end: i + nm[0].length, bare: true });
             i = i + nm[0].length - 1;
         }
@@ -365,6 +365,15 @@ export function parseDirectiveTag(tagStr) {
     if (cmd === 'endbranch') {
         return { type: CUE_TYPE.ENDBRANCH, blocking: false };
     }
+    if (cmd === 'else') {
+        return { type: CUE_TYPE.ELSE, blocking: false };
+    }
+    if (cmd === 'endif') {
+        return { type: CUE_TYPE.ENDIF, blocking: false };
+    }
+    if (cmd === 'if' && rawInner) {
+        return { type: CUE_TYPE.IF, expr: rawInner.trim(), blocking: false };
+    }
 
     const { positional: args, named, rawTokens } = parseDirectiveArgs(rawInner);
     const cue = _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens);
@@ -513,6 +522,19 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
         const rawTarget = named.target ?? named.fallback ?? args[1];
         const target = rawTarget !== undefined && rawTarget !== '' ? Math.max(1, Number(rawTarget) || 1) : 0;
         return { type: CUE_TYPE.TIMER, seconds, target, blocking: false };
+    }
+
+    if ((cmd === 'show_if' || cmd === 'hide_if') && rawInner) {
+        const target = Math.max(1, Number(named.target ?? args[0] ?? 1) || 1);
+        const commaIdx = rawInner.search(/[,，]/);
+        const expr = commaIdx >= 0 ? rawInner.slice(commaIdx + 1).trim() : String(named.cond || named.expr || '').trim();
+        return expr ? { type: cmd === 'show_if' ? CUE_TYPE.SHOW_IF : CUE_TYPE.HIDE_IF, target, expr, blocking: false } : null;
+    }
+
+    if (cmd === 'roll' && rawInner) {
+        const expr = stripOuterQuotes(String(named.expr || named.dice || args[0] || '1d100')).trim();
+        const varPath = stripOuterQuotes(String(named.var || named.to || args[1] || '')).trim();
+        return { type: CUE_TYPE.ROLL, expr, varPath, blocking: false };
     }
 
     if (cmd === 'choice_tamper' && rawInner) {

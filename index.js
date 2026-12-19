@@ -551,6 +551,32 @@ function initExtension() {
         openWorkbench: () => runtime.spriteWorkbench.openWorkbench(),
         resetMetaEffects: () => runtime.metaEffects?.resetAll?.(),
         handleMetaEscape: (e) => runtime.metaEffects?.handleEscapeKey?.(e),
+        resolveVarValue: (rawPath, mesId = null) => {
+            const clean = String(rawPath || '').trim();
+            if (!clean) return undefined;
+            const ctx = getContext();
+            if (/^local:/i.test(clean)) return ctx?.variables?.local?.get?.(clean.replace(/^local:/i, '').trim());
+            if (/^global:/i.test(clean)) return ctx?.variables?.global?.get?.(clean.replace(/^global:/i, '').trim());
+            const mvuCtx = runtime.tavernBridge?.isMvuBridgeEnabled?.() ? runtime.tavernBridge.readMvuData(mesId) : null;
+            if (mvuCtx?.data?.stat_data) {
+                const parts = clean.split('.').map(p => p.trim()).filter(Boolean);
+                let cur = mvuCtx.data.stat_data;
+                for (const p of parts) {
+                    if (cur && typeof cur === 'object' && Object.prototype.hasOwnProperty.call(cur, p)) cur = cur[p];
+                    else { cur = undefined; break; }
+                }
+                if (cur !== undefined) return cur;
+            }
+            const chat = ctx?.chat;
+            const startIdx = (mesId !== null && mesId !== undefined && !Number.isNaN(Number(mesId))) ? Number(mesId) : (Array.isArray(chat) ? chat.length - 1 : -1);
+            if (Array.isArray(chat)) {
+                for (let i = Math.min(startIdx, chat.length - 1); i >= 0; i--) {
+                    const vars = chat[i]?.extra?.galgameSnapshot?.vars;
+                    if (vars && Object.prototype.hasOwnProperty.call(vars, clean)) return vars[clean];
+                }
+            }
+            return undefined;
+        },
         getExpiredTimerTarget: (choiceId) => {
             const ctx = getContext();
             return getExpiredTimerTarget(ctx?.variables?.local?.get?.(TIMER_EXPIRED_VAR), choiceId);
