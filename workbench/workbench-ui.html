@@ -193,14 +193,14 @@
                             <button type="button" class="menu_button" id="stge-wb-lib-delete-selected" style="display:none;" title="批量删除选中的磁盘立绘"><i class="fa-solid fa-trash-can"></i> 批量删除</button>
                         </div>
                         <div id="stge-wb-search-tools" class="stge-sprite-bottom-tools" style="display:none;">
-                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-pic-provider" title="选择搜图图源">
+                            <select class="text_pole stge-sprite-pic-select" id="stge-wb-sprite-pic-provider" title="选择搜图图源">
                                 <option value="safebooru" selected>Safebooru</option>
                                 <option value="konachan">Konachan</option>
                                 <option value="yandere">Yande.re</option>
                                 <option value="wallhaven">Wallhaven</option>
                             </select>
-                            <input type="text" class="text_pole stge-sprite-pic-query" id="stge-wb-pic-query" placeholder="英文标签，如 1girl silver_hair..." />
-                            <button type="button" class="menu_button" id="stge-wb-pic-go"><i class="fa-solid fa-magnifying-glass"></i> 搜索</button>
+                            <input type="text" class="text_pole stge-sprite-pic-query" id="stge-wb-sprite-pic-query" placeholder="英文标签，如 1girl silver_hair..." />
+                            <button type="button" class="menu_button" id="stge-wb-sprite-pic-go"><i class="fa-solid fa-magnifying-glass"></i> 搜索</button>
                         </div>
                     </div>
                     <div id="stge-wb-results-grid" class="stge-results-grid">
@@ -356,21 +356,22 @@
                         </select>
                         <input type="text" id="stge-wb-pic-search-input" class="text_pole" placeholder="输入英文场景词，如 classroom, cafe, street, sunset..." style="flex:1;min-width:130px;" />
                         <select id="stge-wb-pic-cat" class="text_pole" style="width:auto;min-width:96px;" title="图库分类">
+                            <option value="111" selected>全部分类</option>
                             <option value="010">仅动漫 (Anime)</option>
                             <option value="110">动漫 + 常规</option>
                         </select>
                         <select id="stge-wb-pic-ratio" class="text_pole" style="width:auto;min-width:100px;" title="画幅比例">
-                            <option value="16x9,16x10">横屏 16:9 / 16:10</option>
-                            <option value="all">全部横图</option>
+                            <option value="all" selected>不限比例</option>
+                            <option value="16x9,16x10">仅横屏 16:9 / 16:10</option>
                         </select>
                         <select id="stge-wb-pic-sort" class="text_pole" style="width:auto;min-width:84px;" title="排序方式">
+                            <option value="relevance" selected>相关度</option>
                             <option value="favorites">收藏最多</option>
-                            <option value="relevance">相关度</option>
                             <option value="views">浏览最多</option>
                             <option value="toplist">热门榜单</option>
                         </select>
-                        <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap;" title="自动排除 -girl -boy -woman -man -portrait -character">
-                            <input type="checkbox" id="stge-wb-pic-empty-only" checked /> 只看空镜
+                        <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap;" title="自动排除人物相关标签">
+                            <input type="checkbox" id="stge-wb-pic-empty-only" /> 只看空镜
                         </label>
                         <button type="button" class="menu_button" id="stge-wb-pic-search-btn" style="width:auto;white-space:nowrap;"><i class="fa-solid fa-magnifying-glass"></i> 搜索背景</button>
                     </div>

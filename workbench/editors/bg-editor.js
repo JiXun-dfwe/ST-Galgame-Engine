@@ -972,7 +972,7 @@ export function createBgEditor({
         const syncPicFilterVisibility = () => {
             const isSb = picProviderSel?.value !== 'wallhaven';
             if (picCatSel) picCatSel.style.display = isSb ? 'none' : '';
-            if (picRatioSel) picRatioSel.style.display = isSb ? 'none' : '';
+            if (picRatioSel) picRatioSel.style.display = '';
             if (picSortSel) picSortSel.style.display = isSb ? 'none' : '';
             if (picSearchInput) {
                 picSearchInput.placeholder = isSb
@@ -1003,21 +1003,24 @@ export function createBgEditor({
             const page = Math.max(1, Number(targetPage) || 1);
             picResultsEl.innerHTML = '<div class="stge-empty">搜索中...</div>';
             try {
+                const ratioVal = picRatioSel?.value || 'all';
                 const data = await searchPictures({
                     provider,
                     q,
                     page,
-                    emptyOnly: picEmptyChk?.checked !== false,
-                    categories: provider === 'wallhaven' ? (picCatSel?.value || '010') : undefined,
-                    ratios: provider === 'wallhaven' ? (picRatioSel?.value || '16x9,16x10') : undefined,
-                    sorting: provider === 'wallhaven' ? (picSortSel?.value || 'favorites') : undefined,
+                    emptyOnly: Boolean(picEmptyChk?.checked),
+                    orientation: ratioVal === '16x9,16x10' ? 'landscape' : 'any',
+                    rating: 'all',
+                    categories: provider === 'wallhaven' ? (picCatSel?.value || '111') : undefined,
+                    ratios: provider === 'wallhaven' ? ratioVal : undefined,
+                    sorting: provider === 'wallhaven' ? (picSortSel?.value || 'relevance') : undefined,
                 });
                 const items = data.results;
                 const curPage = data.page;
                 const lastPage = data.lastPage;
                 const total = data.total;
                 if (!items.length) {
-                    picResultsEl.innerHTML = '<div class="stge-empty">未找到匹配的横屏空镜，可尝试更换英文关键词或取消「只看空镜」</div>';
+                    picResultsEl.innerHTML = '<div class="stge-empty">未找到匹配图片，可尝试更换英文关键词或切换图源</div>';
                     return;
                 }
                 picResultsEl.innerHTML = ''; picResultsEl.scrollTop = 0;

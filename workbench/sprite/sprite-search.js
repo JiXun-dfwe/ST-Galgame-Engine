@@ -27,8 +27,8 @@ export function createSpriteSearch({
     }
 
     async function runSearch(modal, targetPage = 1) {
-        const queryInput = modal.querySelector('#stge-wb-pic-query');
-        const provSel = modal.querySelector('#stge-wb-pic-provider');
+        const queryInput = modal.querySelector('#stge-wb-sprite-pic-query');
+        const provSel = modal.querySelector('#stge-wb-sprite-pic-provider');
         const gridWrap = modal.querySelector('#stge-wb-search-grid');
         if (!queryInput || !gridWrap) return;
 
@@ -208,8 +208,8 @@ export function createSpriteSearch({
     }
 
     function bindSpriteSearchEvents(modal) {
-        const goBtn = modal.querySelector('#stge-wb-pic-go');
-        const queryInput = modal.querySelector('#stge-wb-pic-query');
+        const goBtn = modal.querySelector('#stge-wb-sprite-pic-go');
+        const queryInput = modal.querySelector('#stge-wb-sprite-pic-query');
         goBtn?.addEventListener('click', () => runSearch(modal, 1));
         queryInput?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
