@@ -1098,10 +1098,10 @@ function mountSettingsPanel() {
                         <label for="stge-set-proxy-url">独立代理地址</label>
                         <span id="stge-proxy-status" style="font-size:12px; opacity:0.8;"></span>
                     </div>
-                    <input type="text" id="stge-set-proxy-url" class="text_pole" style="width:100%; margin:0;" placeholder="留空使用酒馆插件 /api/plugins/stge-proxy" value="${escapeHtml(s.proxyBaseUrl || '')}" />
-                    <div class="stge-row-gap" style="margin-top:2px;">
-                        <button class="menu_button" id="stge-btn-proxy-save"><i class="fa-solid fa-floppy-disk"></i> 保存并重连</button>
-                        <button class="menu_button" id="stge-btn-proxy-test"><i class="fa-solid fa-plug"></i> 测试连接</button>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <input type="text" id="stge-set-proxy-url" class="text_pole" style="flex:1; min-width:0; margin:0;" placeholder="留空使用酒馆插件 /api/plugins/stge-proxy" value="${escapeHtml(s.proxyBaseUrl || '')}" />
+                        <button class="menu_button" id="stge-btn-proxy-save" style="flex-shrink:0; white-space:nowrap; margin:0;" title="保存并重连">保存</button>
+                        <button class="menu_button" id="stge-btn-proxy-test" style="flex-shrink:0; white-space:nowrap; margin:0;" title="测试连接">测试</button>
                     </div>
                 </div>
             </div>
