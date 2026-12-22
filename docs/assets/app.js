@@ -142,6 +142,7 @@ function renderGuide(pageId) {
         <article class="doc-article">
             <h1>${esc(page.title)}</h1>
             <p class="lead">${esc(page.lead)}</p>
+            <div id="doc-toc-slot"></div>
             ${page.html}
             <div class="doc-pager">
                 ${prev ? `<a class="pager-btn" href="#guide/${prev.id}"><small>上一节</small><span>${esc(prev.title)}</span></a>` : ''}
@@ -149,6 +150,41 @@ function renderGuide(pageId) {
             </div>
         </article>
     `;
+
+    const tocSlot = document.getElementById('doc-toc-slot');
+    const headings = [...mainEl.querySelectorAll('.doc-article h2, .doc-article h3')];
+    if (tocSlot && headings.length >= 4) {
+        const groups = [];
+        headings.forEach((h, i) => {
+            const id = `doc-sec-${i}`;
+            h.id = id;
+            const text = h.textContent.trim();
+            if (h.tagName === 'H2' || groups.length === 0) {
+                groups.push({ id, text, children: [] });
+            } else {
+                groups[groups.length - 1].children.push({ id, text });
+            }
+        });
+        const itemsHtml = groups.map(g => {
+            const sub = g.children.length
+                ? `<ul class="doc-toc-sub">${g.children.map(c => `<li><a href="javascript:void(0)" data-toc-target="${c.id}">${esc(c.text)}</a></li>`).join('')}</ul>`
+                : '';
+            return `<li><a class="doc-toc-h2" href="javascript:void(0)" data-toc-target="${g.id}">${esc(g.text)}</a>${sub}</li>`;
+        }).join('');
+        tocSlot.innerHTML = `
+            <details class="doc-toc" open>
+                <summary>本页目录</summary>
+                <ul class="doc-toc-list">${itemsHtml}</ul>
+            </details>
+        `;
+        tocSlot.querySelectorAll('a[data-toc-target]').forEach(a => {
+            a.addEventListener('click', (e) => {
+                e.preventDefault();
+                const target = document.getElementById(a.dataset.tocTarget);
+                if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        });
+    }
     window.scrollTo({ top: 0 });
 }
 
