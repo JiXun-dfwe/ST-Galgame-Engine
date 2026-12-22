@@ -164,7 +164,7 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
     {
         id: 'director-handbook',
         title: '导演演出与指令实战手册',
-        lead: '把 @ 指令当成摄影机、灯光师、拟音师与舞台机关——从单点调度、黄金组合拳、进阶与第四面墙玩法到世界书落地模板的完整导演指南。',
+        lead: '以「我」为主视角，把 @ 指令当成摄影机、灯光师、拟音师与舞台机关——含 @pov 任意角色换视角、10 套黄金组合拳、进阶与第四面墙玩法及世界书模板。',
         html: `
 <div class="callout tip">
 <p>这不是一份冰冷的 API 字段清单，而是一本写给<strong>制卡作者</strong>与<strong>舞台导演 AI</strong> 的实战手册。</p>
@@ -182,6 +182,7 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 <li><strong>克制才有爆点</strong>：日常段落保持画面干净、运镜轻柔，把 <code>dolly_zoom</code>、<code>flash</code>、<code>vignette(red)</code>、<code>cg</code> 留给真正的情绪转折。平时越克制，爆点到来时玩家的体感冲击就越强。</li>
 <li><strong>用“组合拳”代替单点特效</strong>：单独一个 <code>@vignette(dark)</code> 只是画面变暗；但 <code>@bgm_filter(muffled, lines=3)</code> + <code>@sfx_loop(heartbeat, lines=3)</code> + <code>@camera(dutch=left, zoom=1.12, lines=3)</code> + <code>@vignette(dark, lines=3)</code> 叠加在一起，瞬间就是令人窒息的心理压迫。</li>
 <li><strong>按题材双向裁剪，绝不一股脑全开</strong>：清冷纯爱作品主动关闭 <code>shake</code>、<code>flash</code>、<code>overlay</code> 等过激特效；悬疑解谜作品开启 <code>@if</code>、<code>@lock</code>、<code>@timer</code>、<code>@spotlight</code>；第四面墙心理恐怖作品再解禁 Meta 入侵指令。工具箱越精准，AI 的演出品味就越稳。</li>
+<li>**以「我」为摄影机，用 <code>@pov</code> 打开叙事上限**：视觉小说默认以第一人称「我」为主视角——台词写 <code>我：「……」</code>，旁白写「我」的所见所感；需要双线、罗生门、对手独白或群像全景时，再用 <code>@pov(任意角色)</code> 或 <code>@pov(omniscient)</code> 精准移交镜头。</li>
 </ol>
 
 <h2>第一章：基础文法与四项底层引擎机制</h2>
@@ -193,10 +194,11 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 <p>演出正文统一包裹在 <code>&lt;vn_script&gt;...&lt;/vn_script&gt;</code> 内部，支持四种自然行语法：</p>
 
 <ul>
+<li><strong>默认主视角（第一人称「我」）</strong>：视觉小说默认透过<strong>「我」</strong>的眼睛看舞台、听声音、感受情绪。「我」的台词直接写 <code>我：「台词」</code>（默认不占中央立绘位），配合 <code>@pov(角色名)</code> 可随时把「我」无缝切换给任意角色。</li>
 <li><strong>角色对白</strong>：<code>角色名(表情)：「台词」</code>。同一角色连续发言时，后续行可简写为 <code>(表情)「台词」</code> 或 <code>「台词」</code>。</li>
 <li><strong>角色心声</strong>：<code>角色名(表情)：（心声内容）</code> 或独占一行 <code>@thought(角色名, 内容, expr=表情)</code>。</li>
-<li><strong>主角第一人称心声</strong>：直接写 <code>（心声内容）</code>。引擎会自动将其归属给当前第一人称视角角色，并隐藏外层括号以心声样式渲染。</li>
-<li><strong>旁白叙述</strong>：直接写纯文本行，与对白交替推进，每行保持 1–2 句的轻快节奏。</li>
+<li><strong>第一人称心声</strong>：直接写 <code>（心声内容）</code>。引擎会自动将其归属给当前的「我」（默认玩家，或 <code>@pov(角色名)</code> 指定的任意视角角色），并隐藏外层括号以心声样式渲染。</li>
+<li><strong>旁白叙述</strong>：直接写纯文本行，优先使用第一人称感官（我看到的构图、听到的停顿、手心的温度），与对白交替推进，每行保持 1–2 句。</li>
 </ul>
 
 <h3>1.2 机制一：<code>lines=N</code> 临时状态自动复位</h3>
@@ -284,11 +286,15 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 <li><strong>特写窗的 3 种高阶用法</strong>：<ol><li><strong>隔空通话 / 对讲机</strong>：舞台上只有主角与背景，左上角弹出 <code>@portrait(林浅, expr=担忧, lines=3)</code> 配合 <code>@bgm_filter(radio, lines=3)</code>，立刻做出“接通电话”的画面。</li><li><strong>画外插话 / 偷听反应</strong>：台前两人在争执，用 <code>@portrait(星野, expr=偷笑, lines=1)</code> 闪现门外偷听者的表情。</li><li><strong>第一人称主角露脸</strong>：主角平时不站舞台中央，但在关键瞬间用 <code>@portrait(主角名, expr=决意, lines=2)</code> 给自己一个情绪特写。</li></ol></li>
 </ul>
 
-<h4><code>@pov</code> 视角切换的两种用法</h4>
+<h4><code>@pov</code>：把「我」交给任意角色，拉满叙事上限</h4>
+
+<p>新版 <code>@pov</code> 可以直接选择<strong>任意已登场角色</strong>作为第一人称「我」的主视角，让同一套舞台瞬间拥有远超传统单线 Galgame 的叙事弹性：</p>
 
 <ul>
-<li><strong>角色主观视角</strong>：<code>@pov(林浅)</code> 后，所有无主心声 <code>（……）</code> 与第一人称自动映射到林浅；注意切换视角<strong>不会</strong>自动把她的立绘放上台，让她作为观察者去看别人，直到需要时再 <code>@pov(reset)</code> 回归默认主角。</li>
-<li><strong>上帝群像视角</strong>：<code>@pov(omniscient)</code> 进入全知群像模式，主角本人也可以和所有角色同台站位演出；此时角色心声建议用 <code>@thought(角色名, 内容, expr=表情)</code> 明确归属，避免混淆。</li>
+<li><strong>默认主角视角（无需显式调用）</strong>：<code>我：「……」</code>、<code>（心声）</code> 与第一人称旁白全部绑定默认玩家角色，画面正中央留给眼前正在对话的她/他。</li>
+<li>**任意角色主观视角 <code>@pov(角色名)</code>**：执行后，剧本里的第一人称「我」、无主心声 <code>（……）</code> 与发言人映射都会无缝切换到该角色。切换视角<strong>不会</strong>自动把她的立绘放上台——此时玩家可以真正“借她的眼睛”去看主角和其他人，非常适用于：<ol><li><strong>罗生门 / 同一场戏的双重视角</strong>：刚演完“我”以为她冷漠转身离开，下一幕切 <code>@pov(林浅)</code>，重演她躲在楼梯间强忍委屈的内心独白；</li><li><strong>换人控场 / 幕间番外</strong>：在主线间隙切到配角、反派或青梅竹马视角，让玩家亲历隐藏暗线；</li><li><strong>错位悬疑</strong>：把视角悄悄交给失忆者或“叙述性诡计”角色，让第一人称心声本身成为谜题。</li></ol></li>
+<li>**上帝群像视角 <code>@pov(omniscient)</code>**：进入全知群像模式，所有角色（含主角本人）均可同台站位演出；此时角色心声请用 <code>@thought(角色名, 内容, expr=表情)</code> 明确归属，未指定则默认承接上一位说话人。</li>
+<li>**切回主角 <code>@pov(reset)</code>**：视角切换刻意不支持 <code>lines=N</code> 自动复位，一旦移交就会稳定保持，直到显式写 <code>@pov(reset)</code> 才回到默认玩家，防止幕中视角乱跳。</li>
 </ul>
 
 <h3>2.2 表情、微动作与台词节奏</h3>
@@ -413,7 +419,7 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 
 <p>想在开场或高潮给玩家看 2 秒纯净空镜，还可以组合 <code>@ui(hide)</code> → <code>@wait(1.8)</code> → <code>@ui(show)</code>。</p>
 
-<h2>第三章：9 套即抄即用的“黄金组合拳”</h2>
+<h2>第三章：10 套即抄即用的“黄金组合拳”（以「我」为主视角）</h2>
 
 <p>以下分镜范例均严格遵循引擎语法，可直接作为作品世界书里的导演示范或灵感母版。</p>
 
@@ -432,7 +438,8 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 @wait(0.7)
 @expr(沈清言, 移开视线)
 「……@speed(0.55)是因为这里晒不到太阳吗？」
-（她没有抬头，指尖却在书页边缘停了半秒。）</code></pre>
+（她没有抬头，但我看见她的指尖在书页边缘停了半秒。）
+我：「大概是因为，这里能刚好看见风吹动窗帘。」</code></pre>
 
 <h3>组合 2：暧昧靠近 / 世界静音</h3>
 
@@ -447,26 +454,27 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 @wait(0.6)
 @sfx(cloth rustle)
 指尖隔着衬衫布料轻轻擦过锁骨，空气里突然安静得能听见窗外的蝉鸣。
+（我下意识屏住了呼吸，不敢乱动。）
 @expr(林浅, 微笑)
-林浅：「好了。@wait(0.4)……你心跳好快。」</code></pre>
+林浅：「好了。@wait(0.4)……你心跳好快。」
+我：「……一定是空调坏了吧。」</code></pre>
 
 <h3>组合 3：争执升温与抢话打断</h3>
 
 <p><strong>核心思路</strong>：用 <code>@autonext</code> 制造真正的“话没说完就被截断”，配合拍桌音效与瞬间砸出的怒吼。</p>
 
-<pre><code>@show(顾燃, pos=left, expr=烦躁, dist=normal)
-@show(林浅, pos=right, expr=委屈, dist=normal)
+<pre><code>@show(林浅, pos=center, expr=委屈, dist=normal)
+我：「你到底为什么不肯早点告诉我？」
 林浅(委屈)：「我只是怕你多想，所以才没告诉你——@autonext(delay=0.12)」
 @sfx(desk slam)
 @shake(light, target=stage)
-@camera(zoom=1.15, focus=顾燃, motion=snap_in, lines=2)
-@anim(顾燃, lean_in)
-顾燃(生气)：「@speed(instant)@textstyle(shout)所以你就瞒了我整整三个月？！」
+@camera(zoom=1.18, focus=林浅, motion=snap_in, lines=2)
+我：「@speed(instant)@textstyle(shout)所以你就瞒了我整整三个月？！」
 @anim(林浅, flinch)
 @expr(林浅, 动摇)
 @bgm(stop, fade=0.3)
 @wait(0.8)
-空气像被那一声拍桌劈成了两半。</code></pre>
+（话一出口我就后悔了，但空气已经像被那一声拍桌劈成了两半。）</code></pre>
 
 <h3>组合 4：真相撞击 / 意识抽离</h3>
 
@@ -481,7 +489,8 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 @speed(0.3)
 （……不对。如果那天她就在现场，那站在楼梯口的人是谁？）
 @anim(林浅, step_back)
-林浅(平静)：「@textstyle(echo)你终于翻到背面了啊。」</code></pre>
+林浅(平静)：「@textstyle(echo)你终于翻到背面了啊。」
+我：「……这上面的人，真的是你吗？」</code></pre>
 
 <h3>组合 5：隔门偷听 / 电话那头</h3>
 
@@ -500,7 +509,8 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 星野(惊恐)：「@textstyle(glitch)刚刚有人用你的名字刷了门禁——@autonext(delay=0.1)」
 @sfx(call drop)
 @portrait(off)
-听筒里只剩下一声干脆的忙音。</code></pre>
+我：「喂？星野！喂——」
+听筒里只剩下一声干脆的忙音，我攥紧手机站在冷风里。</code></pre>
 
 <h3>组合 6：昏迷苏醒与一眨眼幻影</h3>
 
@@ -536,24 +546,41 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 @costume(林浅, summer_uniform)
 林浅(微笑)：「等下一班车过去，我们就再也不会来这里了吧。」</code></pre>
 
-<h3>组合 8：群像修罗场与聚光灯独白</h3>
+<h3>组合 8：双人夹击修罗场（「我」被夹在镜头中间）</h3>
 
-<p><strong>核心思路</strong>：三角色错位站台，镜头随发言追焦，关键时刻开启 <code>@spotlight</code> 与 <code>@pov(omniscient)</code>。</p>
+<p><strong>核心思路</strong>：保持默认第一人称「我」不占立绘位，左右站满两位角色，镜头随她们的交锋来回追焦，压迫感和代入感远胜旁观视角。</p>
 
-<pre><code>@pov(omniscient)
-@show(林浅, pos=left, expr=平静, dist=normal)
-@show(主角, pos=center, expr=困惑, dist=normal)
+<pre><code>@show(林浅, pos=left, expr=平静, dist=normal)
 @show(星野, pos=right, expr=冷笑, dist=normal)
 @camera(zoom=1.12, focus=星野, motion=snap_in, lines=1)
 星野(冷笑)：「真巧，你也刚好顺路？」
 @camera(zoom=1.12, focus=林浅, motion=snap_in, lines=1)
 林浅(微笑)：「嗯，毕竟我比你早十分钟到这里。」
-@spotlight(主角, dramatic, lines=2)
-@thought(主角, 我现在假装低血糖晕倒还来得及吗……, expr=汗颜)
-@camera(reset)
+@wait(0.6)
+（左右两道视线同时钉在我身上，手里的汽水罐突然变得有千斤重。）
+我：「那个……我突然想起值日还没倒垃圾——」
+@camera(reset)</code></pre>
+
+<h3>组合 9：<code>@pov</code> 任意角色换魂 / 双重视角罗生门</h3>
+
+<p><strong>核心思路</strong>：同一场告别刚以「我」的视角演完，立刻用 <code>@cutscene</code> + <code>@pov(林浅)</code> 把「我」移交给她——隐藏她的立绘，让玩家亲身感受她藏在微笑背后的委屈与心声，幕末再 <code>@pov(reset)</code> 交还主角。</p>
+
+<pre><code>@cutscene(同一天的傍晚, sub=Lin's Side, theme=white)
+@bg(走廊_黄昏, transition=blur_dissolve)
+@pov(林浅)
+@filter(sepia, lines=4)
+@bgm(怀旧钢琴曲, fade=1.2)
+@hide(林浅)
+@show(顾燃, pos=center, expr=困惑, dist=far)
+（其实我早就看见他手里捏着那张车票了。）
+@camera(zoom=1.12, focus=顾燃, motion=slow_push, lines=2)
+顾燃(困惑)：「……你真的没关系吗？」
+我：「没事啊，反正只是换个城市读书而已。」
+@wait(0.7)
+（只要我笑得够自然，他就不会发现我的声音在发抖吧。）
 @pov(reset)</code></pre>
 
-<h3>组合 9：高潮 CG 与电影感落幕</h3>
+<h3>组合 10：高潮 CG 与电影感落幕</h3>
 
 <p><strong>核心思路</strong>：纯享空镜 → 全屏 CG + 动态运镜 → 居中金句 → 结局卡点亮图鉴。</p>
 
@@ -726,7 +753,7 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 <h4>模板 A：作品导演圣经（常驻条目）</h4>
 
 <pre><code>【演出与分镜风格】
-本作品以细腻克制的视觉小说电影感为核心。让镜头、停顿、声场与表情替旁白说话：画面与微动作已经演出的情绪，旁白专注写气温、光线与潜台词。
+本作品以第一人称「我」为主视角，追求细腻克制的视觉小说电影感。旁白与心声优先从「我」的感官出发，让镜头、停顿、声场与表情替旁白说话；画面与微动作已经演出的情绪，文字专注写气温、光线与潜台词。需要切换其他角色的隐藏视角时，使用 @pov(角色名) 并在幕末用 @pov(reset) 交还主角。
 - 节奏与卡点：在台词情绪转折、犹豫或被戳中心事的瞬间，在句中顺滑插入 @wait、@expr、@anim 或 @sfx，打出活人的呼吸与延迟。
 - 空间与距离：用站位与景深体现心理距离——疏离时保持侧位与 dist=far，关系靠近或坦白时用 @move 与 dist=close 自然拉近。
 - 临时状态自觉复原：情绪峰值用的 @camera、@bg_blur、@bgm_vol、@bgm_filter、@vignette 等统一附带 lines=2~3 自动回正；持续整幕的背景、音乐与站位保持即可。</code></pre>
