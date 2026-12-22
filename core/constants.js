@@ -620,10 +620,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
             fish_audio: { url: 'https://api.fish.audio/v1/tts', apiKey: '', model: 'speech-1.6' },
             gpt_sovits: { url: 'http://127.0.0.1:9880/tts', textLang: 'auto', refAudioPath: '', promptText: '', promptLang: 'zh' },
         },
-        voiceBindings: {
-            Narrator: { provider: 'st_builtin', voiceId: '', speed: 1.0, textColor: '', emotionMap: {} },
-            User: { provider: 'st_builtin', voiceId: '', speed: 1.0, textColor: '', emotionMap: {} },
-        },
+        voiceBindings: {},
     },
     imageApi: {
         provider: 'openai_edit',

@@ -31,7 +31,12 @@ export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
     function getCurrentChatSpeakerNames() {
         const ctx = tavernBridge.getContext?.() || {};
         const userName = String(ctx.name1 || '').trim() || 'User';
-        const raw = [...(tavernBridge.getActiveCharacters?.() || []).map(c => String(c?.name || '').trim()), userName, 'Narrator'];
+        const activeChars = tavernBridge.getActiveCharacters?.() || [];
+        const hasMutedMembers = activeChars.some(c => c?.muted === true);
+        const stageChars = hasMutedMembers
+            ? activeChars.filter(c => c?.muted === true)
+            : activeChars;
+        const raw = [...stageChars.map(c => String(c?.name || '').trim()), userName, 'Narrator'];
         const seen = new Set();
         const out = [];
         for (const n of raw) {
@@ -519,13 +524,7 @@ export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
 
         modal.querySelector('#stge-wb-grab-tts-chars').addEventListener('click', () => {
             const existing = new Set(ttsRows.map(r => r.speaker.trim().toLowerCase()).filter(Boolean));
-            const ctx = tavernBridge.getContext?.() || {};
-            const userName = String(ctx.name1 || '').trim() || 'User';
-            const candidates = [
-                ...tavernBridge.getActiveCharacters().map(c => c.name),
-                userName,
-                'Narrator',
-            ];
+            const candidates = getCurrentChatSpeakerNames();
             let added = 0;
             for (const name of candidates) {
                 if (!name || existing.has(name.toLowerCase())) continue;
