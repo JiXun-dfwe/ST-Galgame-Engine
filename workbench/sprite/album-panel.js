@@ -1,6 +1,6 @@
 import { getChatScopeInfo } from '../../core/constants.js';
 import { escapeHtml } from '../../core/utils.js';
-import { closeModalDialog, openImageLightbox } from '../../ui/floor-controls.js';
+import { closeModalDialog, openImageLightbox } from '../../ui/modal.js';
 import { Popup } from '../../../../../popup.js';
 
 export function createAlbumPanel({ getSettings, saveSettings, runtime }) {

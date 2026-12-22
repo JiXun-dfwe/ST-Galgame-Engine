@@ -20,13 +20,10 @@ describe('TavernBridge @slash, 3-layer @var & @jump', () => {
         assert.equal(executed.length, 3);
     });
 
-    it('keeps plain @var decoupled as floor snapshot, local: in local vars, global: in global vars', async () => {
+    it('writes local: and global: to native SillyTavern stores and skips plain @var when MVU is unavailable', async () => {
         const localStore = new Map([['轮回', '1']]);
         const globalStore = new Map();
-        const chat = [
-            { swipe_id: 0, extra: { galgameSnapshot: { vars: { HP: 100 } } } },
-            { swipe_id: 0, extra: {} },
-        ];
+        const chat = [{ swipe_id: 0, extra: {} }, { swipe_id: 0, extra: {} }];
         const ctx = {
             chat,
             saveChatConditional: async () => {},
@@ -37,19 +34,13 @@ describe('TavernBridge @slash, 3-layer @var & @jump', () => {
         };
         const bridge = new TavernBridge({ getContext: () => ctx });
 
-        // Two identical @var(HP, -10) with distinct cueIndex both apply on floor 1 from floor 0 baseline (100 -> 90 -> 80)
+        // Without window.Mvu, plain @var skips gracefully without writing STGE floor snapshots
         const f1 = await bridge.applyVariableMutation({ path: 'HP', op: 'add', value: -10, cueIndex: 0 }, 1);
-        const f2 = await bridge.applyVariableMutation({ path: 'HP', op: 'add', value: -10, cueIndex: 1 }, 1);
-        assert.equal(f1.scope, 'floor');
-        assert.equal(f1.newVal, 90);
-        assert.equal(f2.newVal, 80);
-        assert.equal(chat[1].extra.galgameSnapshot.vars.HP, 80);
+        assert.equal(f1.scope, 'mvu');
+        assert.equal(f1.usedMvu, false);
+        assert.equal(f1.skipped, true);
+        assert.equal(f1.reason, 'mvu_unavailable');
         assert.equal(localStore.has('HP'), false);
-
-        // Replay of cueIndex 0 is skipped until clearExecutedMarks
-        assert.equal((await bridge.applyVariableMutation({ path: 'HP', op: 'add', value: -10, cueIndex: 0 }, 1)).skipped, true);
-        bridge.clearExecutedMarks(1);
-        assert.equal((await bridge.applyVariableMutation({ path: 'HP', op: 'add', value: -10, cueIndex: 0 }, 1)).newVal, 70);
 
         // local: & global: write to native SillyTavern stores only
         const rLocal = await bridge.applyVariableMutation({ path: 'local:轮回', op: 'add', value: 1 }, 1);
@@ -82,7 +73,7 @@ describe('TavernBridge @slash, 3-layer @var & @jump', () => {
         assert.equal(executed[0], '/branch-create 0');
     });
 
-    it('bridges plain @var to window.Mvu by default and respects varBridgeMvu toggle', async () => {
+    it('bridges plain @var directly to window.Mvu with dedup and fallback stat_data mutation', async () => {
         const prevMvu = globalThis.Mvu;
         try {
             const mvuStore = {
@@ -116,8 +107,7 @@ describe('TavernBridge @slash, 3-layer @var & @jump', () => {
             };
 
             const chat = [{ swipe_id: 0, extra: {} }, { swipe_id: 0, extra: {} }];
-            const extStore = { varBridgeMvu: true };
-            const ctx = { chat, extensionSettings: { 'ST-Galgame-Engine': extStore }, saveChatConditional: async () => {} };
+            const ctx = { chat, saveChatConditional: async () => {} };
             const bridge = new TavernBridge({ getContext: () => ctx });
 
             // Default bridge ON: add updates MVU tuple [0] while preserving description
@@ -136,20 +126,18 @@ describe('TavernBridge @slash, 3-layer @var & @jump', () => {
             assert.equal(r2.usedMvu, true);
             assert.deepEqual(mvuStore.stat_data.角色.神乐光.好感度, [50, '初始好感']);
 
-            // Toggle OFF: writes to STGE independent floor snapshot instead of MVU
-            extStore.varBridgeMvu = false;
-            const r3 = await bridge.applyVariableMutation({ path: '金币', op: 'add', value: 25, cueIndex: 2 }, 1);
-            assert.equal(r3.usedMvu, false);
-            assert.equal(r3.scope, 'floor');
-            assert.equal(chat[1].extra.galgameSnapshot.vars['金币'], 25);
-            assert.equal(mvuStore.stat_data.金币, 100);
+            // Replay of cueIndex 0 is skipped until clearExecutedMarks
+            assert.equal((await bridge.applyVariableMutation({ path: '角色.神乐光.好感度', op: 'add', value: 15, cueIndex: 0 }, 1)).skipped, true);
+            bridge.clearExecutedMarks(1);
+            const r3 = await bridge.applyVariableMutation({ path: '角色.神乐光.好感度', op: 'add', value: 5, cueIndex: 0 }, 1);
+            assert.equal(r3.newVal, 55);
         } finally {
             if (prevMvu === undefined) delete globalThis.Mvu;
             else globalThis.Mvu = prevMvu;
         }
     });
 
-    it('supports assign, insert, and remove in both MVU and floor modes', async () => {
+    it('supports assign, insert, and remove in MVU mode', async () => {
         const prevMvu = globalThis.Mvu;
         try {
             const mvuStore = { stat_data: { 背包: ['旧钥匙'], 角色: { 临时: '中毒' } } };
@@ -160,8 +148,7 @@ describe('TavernBridge @slash, 3-layer @var & @jump', () => {
                 replaceMvuData: async (nextData) => { mvuStore.stat_data = nextData.stat_data; },
             };
             const chat = [{ swipe_id: 0, extra: {} }];
-            const extStore = { varBridgeMvu: true };
-            const ctx = { chat, extensionSettings: { 'ST-Galgame-Engine': extStore }, saveChatConditional: async () => {} };
+            const ctx = { chat, saveChatConditional: async () => {} };
             const bridge = new TavernBridge({ getContext: () => ctx });
 
             await bridge.applyVariableMutation({ path: '背包', op: 'assign', value: '龙纹灵剑', cueIndex: 0 }, 0);
@@ -176,13 +163,6 @@ describe('TavernBridge @slash, 3-layer @var & @jump', () => {
             assert.deepEqual(mvuStore.stat_data.背包, ['龙纹灵剑']);
             assert.deepEqual(mvuStore.stat_data.角色.新角色, { 好感度: 10 });
             assert.equal('临时' in mvuStore.stat_data.角色, false);
-
-            // STGE independent floor mode
-            extStore.varBridgeMvu = false;
-            await bridge.applyVariableMutation({ path: '道具', op: 'assign', value: '草药', cueIndex: 4 }, 0);
-            await bridge.applyVariableMutation({ path: '道具', op: 'assign', value: '钥匙', cueIndex: 5 }, 0);
-            await bridge.applyVariableMutation({ path: '道具', op: 'remove', value: '草药', cueIndex: 6 }, 0);
-            assert.deepEqual(chat[0].extra.galgameSnapshot.vars['道具'], ['钥匙']);
         } finally {
             if (prevMvu === undefined) delete globalThis.Mvu;
             else globalThis.Mvu = prevMvu;

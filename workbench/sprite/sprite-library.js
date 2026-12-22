@@ -1,5 +1,6 @@
 ﻿import { Popup } from '../../../../../popup.js';
 import { escapeHtml, readBlobAsDataUrl } from '../../core/utils.js';
+import { splitMultiTags } from '../../core/tag-matcher.js';
 import { bindSpriteToneActions } from './sprite-tone-actions.js';
 
 export function extractSpriteName(sp) {
@@ -11,17 +12,19 @@ export function extractSpriteName(sp) {
     return stem || sp?.label || 'neutral';
 }
 
-export function deriveSpriteLabel(spriteName) {
+function deriveSpriteLabel(spriteName) {
     const clean = String(spriteName || '').trim();
     if (!clean) return 'neutral';
     return clean.match(/^(.+?)(?:[-.].*?)?$/)?.[1]?.trim() || clean;
 }
 
-export function sanitizeSpriteName(raw) {
+function sanitizeSpriteName(raw) {
     return String(raw || '').trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/^\.+|\.+$/g, '').trim();
 }
 
 export function createSpriteLibrary({
+    getSettings = null,
+    saveSettings = null,
     runtime,
     openImageLightbox,
     setWorkbenchRefImage,
@@ -41,6 +44,25 @@ export function createSpriteLibrary({
 
     function getFolder(modal) {
         return String(modal.querySelector('#stge-wb-char-folder')?.value || '').trim();
+    }
+
+    function getFolderTagMap(folder, { create = false } = {}) {
+        const s = typeof getSettings === 'function' ? getSettings() : null;
+        if (!s || !folder) return null;
+        if (!s.spriteTagMap || typeof s.spriteTagMap !== 'object') {
+            if (!create) return null;
+            s.spriteTagMap = {};
+        }
+        if (!s.spriteTagMap[folder] || typeof s.spriteTagMap[folder] !== 'object') {
+            if (!create) return null;
+            s.spriteTagMap[folder] = {};
+        }
+        return s.spriteTagMap[folder];
+    }
+
+    function persistTagChanges() {
+        runtime?.tavernBridge?.clearAppliedExpressionCache?.();
+        if (typeof saveSettings === 'function') saveSettings();
     }
 
     function updatePreviewCount(modal) {
@@ -71,10 +93,15 @@ export function createSpriteLibrary({
     function getFilteredSprites(modal) {
         const q = String(modal.querySelector('#stge-wb-lib-search')?.value || '').trim().toLowerCase();
         if (!q) return state.sprites;
+        const folderTagMap = getFolderTagMap(getFolder(modal));
         return state.sprites.filter((sp) => {
-            const name = extractSpriteName(sp).toLowerCase();
+            const spriteName = extractSpriteName(sp);
+            const name = spriteName.toLowerCase();
             const label = String(sp?.label || '').toLowerCase();
-            return name.includes(q) || label.includes(q);
+            const customTags = Array.isArray(folderTagMap?.[spriteName]?.tags)
+                ? folderTagMap[spriteName].tags.join(' ').toLowerCase()
+                : '';
+            return name.includes(q) || label.includes(q) || customTags.includes(q);
         });
     }
 
@@ -111,17 +138,27 @@ export function createSpriteLibrary({
             const isSelected = state.selectedNames.has(spriteName);
             const card = document.createElement('div');
             card.className = `stge-result-card stge-lib-card${isSelected ? ' is-selected' : ''}`;
-            const badgeText = spriteName === label ? '主图' : label;
+            const tagCfg = getFolderTagMap(folder)?.[spriteName] || null;
+            const customTags = Array.isArray(tagCfg?.tags)
+                ? tagCfg.tags.map(t => String(t || '').trim()).filter(Boolean)
+                : [];
+            const isDefaultFallback = Boolean(tagCfg?.isDefault);
+            const hasCustomTags = customTags.length > 0;
+            const displayTags = hasCustomTags ? customTags : (label ? [label] : []);
+            const metaTagsText = hasCustomTags
+                ? displayTags.join(', ')
+                : (spriteName === label ? '主图' : label);
             card.innerHTML = `
                 ${state.multiSelect ? `<label class="stge-lib-check" title="勾选此立绘"><input type="checkbox" ${isSelected ? 'checked' : ''} /></label>` : ''}
                 <button type="button" class="stge-result-del" data-op="delete" title="删除此立绘文件">×</button>
                 <div class="stge-result-thumb">
                     <img src="${escapeHtml(sp.path)}" alt="${escapeHtml(spriteName)}" class="is-zoomable" loading="lazy" title="点击放大查看" />
+                    <button type="button" class="stge-lib-default-btn${isDefaultFallback ? ' is-active' : ''}" data-op="default" title="${isDefaultFallback ? '当前为缺失表情的默认回退图（点击取消）' : '设为缺失表情时的默认回退图'}"><i class="fa-solid fa-star"></i></button>
                 </div>
-                <div class="stge-result-meta"><span title="${escapeHtml(spriteName)}">${escapeHtml(spriteName)}</span><span>${escapeHtml(badgeText)}</span></div>
+                <div class="stge-result-meta stge-lib-meta"><span class="stge-lib-name" title="${escapeHtml(spriteName)}">${escapeHtml(spriteName)}</span><span class="stge-lib-tags-inline${hasCustomTags ? '' : ' is-auto'}" title="匹配标签：${escapeHtml(displayTags.join(', '))}">${escapeHtml(metaTagsText)}</span></div>
                 <div class="stge-result-actions stge-lib-actions">
+                    <button type="button" class="menu_button" data-op="tags" title="编辑此立绘用于匹配的表情标签（逗号分隔）">标签</button>
                     <button type="button" class="menu_button" data-op="ref" title="设为基准图">基准</button>
-                    <button type="button" class="menu_button" data-op="to-preview" title="送到差分预览进行去背或二次改图">改图</button>
                     <button type="button" class="menu_button" data-op="rename" title="重命名立绘文件名/表情标签">改名</button>
                     <button type="button" class="menu_button" data-op="replace" title="用本地图片替换此立绘">替换</button>
                 </div>
@@ -138,8 +175,50 @@ export function createSpriteLibrary({
                 cb?.addEventListener('change', (e) => { e.stopPropagation(); toggleSel(Boolean(cb.checked)); });
                 card.querySelector('.stge-result-thumb')?.addEventListener('click', () => toggleSel(!state.selectedNames.has(spriteName)));
             } else {
-                card.querySelector('.stge-result-thumb img')?.addEventListener('click', () => openImageLightbox(sp.path, spriteName));
+                card.querySelector('.stge-result-thumb img')?.addEventListener('click', () => {
+                    const capParts = [`${spriteName}${isDefaultFallback ? ' [默认回退]' : ''}`];
+                    if (displayTags.length) capParts.push(`映射标签：${displayTags.join(', ')}`);
+                    openImageLightbox(sp.path, capParts.join(' — '));
+                });
             }
+            card.querySelector('[data-op="default"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const map = getFolderTagMap(folder, { create: true });
+                if (!map) return;
+                const nextActive = !Boolean(map[spriteName]?.isDefault);
+                for (const key of Object.keys(map)) {
+                    if (map[key] && typeof map[key] === 'object' && map[key].isDefault) delete map[key].isDefault;
+                }
+                if (nextActive) {
+                    if (!map[spriteName] || typeof map[spriteName] !== 'object') map[spriteName] = {};
+                    map[spriteName].isDefault = true;
+                }
+                persistTagChanges();
+                renderLibraryGrid(modal);
+                window.toastr?.success(nextActive ? `已将 [${spriteName}] 设为默认回退图` : '已取消自定义默认回退图', 'ST Galgame Engine');
+            });
+            card.querySelector('[data-op="tags"]')?.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const map = getFolderTagMap(folder, { create: true });
+                if (!map) return;
+                const curTags = Array.isArray(map[spriteName]?.tags) && map[spriteName].tags.length > 0
+                    ? map[spriteName].tags
+                    : (label ? [label] : []);
+                const rawInput = Popup?.show?.input
+                    ? await Popup.show.input('编辑匹配标签', `设置立绘 “${spriteName}” 的匹配表情标签（中英文逗号分隔；留空并确认将恢复使用文件名标签 “${label}”）：`, curTags.join(', '))
+                    : window.prompt(`设置立绘 “${spriteName}” 的匹配表情标签（逗号分隔，留空恢复默认）：`, curTags.join(', '));
+                if (rawInput === null || rawInput === undefined) return;
+                const parsedTags = [...new Set(splitMultiTags(rawInput).map(t => String(t || '').trim()).filter(Boolean))];
+                if (!map[spriteName] || typeof map[spriteName] !== 'object') map[spriteName] = {};
+                if (parsedTags.length > 0) map[spriteName].tags = parsedTags;
+                else {
+                    delete map[spriteName].tags;
+                    if (Object.keys(map[spriteName]).length === 0) delete map[spriteName];
+                }
+                persistTagChanges();
+                renderLibraryGrid(modal);
+                window.toastr?.success(parsedTags.length > 0 ? `已更新 [${spriteName}] 标签（${parsedTags.length} 个）` : `已恢复 [${spriteName}] 默认文件名标签`, 'ST Galgame Engine');
+            });
             card.querySelector('[data-op="delete"]').onclick = async (e) => {
                 e.stopPropagation();
                 const ok = Popup?.show?.confirm
@@ -148,6 +227,11 @@ export function createSpriteLibrary({
                 if (!ok) return;
                 try {
                     await runtime.tavernBridge.deleteSprite(folder, label, spriteName);
+                    const map = getFolderTagMap(folder);
+                    if (map && Object.prototype.hasOwnProperty.call(map, spriteName)) {
+                        delete map[spriteName];
+                        persistTagChanges();
+                    }
                     state.selectedNames.delete(spriteName);
                     await refreshSpriteLibrary(modal, { force: true });
                     window.toastr?.success(`已删除立绘 ${spriteName}`, 'ST Galgame Engine');
@@ -163,17 +247,6 @@ export function createSpriteLibrary({
                     window.toastr?.success(`已将 [${spriteName}] 设为基准图`, 'ST Galgame Engine');
                 } catch (err) {
                     window.toastr?.error(err.message || '读取立绘失败', 'ST Galgame Engine');
-                }
-            };
-            card.querySelector('[data-op="to-preview"]').onclick = async (e) => {
-                e.stopPropagation();
-                try {
-                    await addExistingSpriteToPreview(sp);
-                    renderWorkbenchResults(modal);
-                    setSpriteBottomView(modal, 'preview');
-                    window.toastr?.success(`已将 [${spriteName}] 送到差分预览`, 'ST Galgame Engine');
-                } catch (err) {
-                    window.toastr?.error(err.message || '送去预览失败', 'ST Galgame Engine');
                 }
             };
             card.querySelector('[data-op="rename"]').onclick = async (e) => {
@@ -194,6 +267,12 @@ export function createSpriteLibrary({
                     const { pngBlob } = await fetchSpritePngBlob(sp.path);
                     const nextLabel = deriveSpriteLabel(nextName);
                     await runtime.tavernBridge.renameSprite(folder, pngBlob, label, spriteName, nextLabel, nextName);
+                    const map = getFolderTagMap(folder);
+                    if (map && map[spriteName] && nextName !== spriteName) {
+                        map[nextName] = map[spriteName];
+                        delete map[spriteName];
+                        persistTagChanges();
+                    }
                     state.selectedNames.delete(spriteName);
                     await refreshSpriteLibrary(modal, { force: true });
                     window.toastr?.success(`已重命名为 ${nextName}`, 'ST Galgame Engine');

@@ -1,14 +1,14 @@
 import { getProxyBase, resolveProxyUrl } from '../../core/proxy-config.js';
 
-export const PICTURE_PROVIDERS = [
+const PICTURE_PROVIDERS = [
+    { id: 'wallhaven', label: 'Wallhaven', kind: 'wallhaven' },
     { id: 'safebooru', label: 'Safebooru', kind: 'booru' },
     { id: 'konachan', label: 'Konachan', kind: 'booru' },
     { id: 'yandere', label: 'Yande.re', kind: 'booru' },
-    { id: 'wallhaven', label: 'Wallhaven', kind: 'wallhaven' },
     { id: 'pixiv', label: 'Pixiv', kind: 'pixiv' },
 ];
 
-export const PICTURE_PROVIDER_LABELS = Object.fromEntries(
+const PICTURE_PROVIDER_LABELS = Object.fromEntries(
     PICTURE_PROVIDERS.map((p) => [p.id, p.label]),
 );
 
@@ -21,18 +21,18 @@ export function normalizePictureProvider(raw, fallback = 'safebooru') {
     return VALID_PROVIDER_IDS.has(id) ? id : fallback;
 }
 
-export function isBooruProvider(provider) {
+function isBooruProvider(provider) {
     const id = normalizePictureProvider(provider, '');
     return id === 'safebooru' || id === 'konachan' || id === 'yandere';
 }
 
-export function resolvePictureUrls(item) {
+function resolvePictureUrls(item) {
     const thumbUrl = `${resolveProxyUrl(item?.proxyThumbUrl || '')}?url=${encodeURIComponent(item?.thumbUrl || '')}`;
     const streamUrl = `${resolveProxyUrl(item?.streamUrl || '')}?url=${encodeURIComponent(item?.imageUrl || '')}&ext=${encodeURIComponent(item?.ext || 'jpg')}`;
     return { resolvedThumb: thumbUrl, resolvedStream: streamUrl };
 }
 
-export function pixivProxyImg(rawUrl) {
+function pixivProxyImg(rawUrl) {
     if (!rawUrl) return '';
     return `${getPixivApiBase()}/img?url=${encodeURIComponent(rawUrl)}`;
 }

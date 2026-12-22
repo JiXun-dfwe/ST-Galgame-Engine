@@ -5,8 +5,8 @@ import { getStContext, getExtensionStore, saveExtensionSettings } from './st-con
  * delegating parsing, stage orchestration, and bottom-right corner progress display to the parent plugin.
  */
 
-export const STGE_REGEX_ID_PREFIX = 'stge-regex-';
-export const STGE_MAIN_REGEX_ID = 'stge-regex-gal-box';
+const STGE_REGEX_ID_PREFIX = 'stge-regex-';
+const STGE_MAIN_REGEX_ID = 'stge-regex-gal-box';
 
 const REGEX_HTML_TEMPLATE = [
     '```html',
@@ -75,17 +75,17 @@ const REGEX_HTML_TEMPLATE = [
     '    const isHostAlive = () => { try { return !window.frameElement || window.frameElement.isConnected !== false; } catch { return false; } };',
     '    const guardedEmitCue = (cue, next) => { if (!isHostAlive()) { try { ctrl && ctrl.destroy(); } catch {} return; } emitCue(cue, next); };',
     '    const guardedEmitProgress = (text, more) => { if (!isHostAlive()) { try { ctrl && ctrl.destroy(); } catch {} return; } emitProgress(text, more); };',
-    '    ctrl = api.createFloorController({ setText: t => { textEl.textContent = t; }, setCueMeta: m => { textEl.dataset.cueType = (m && m.type) || "narration"; const a = getParentApi(); const c = a && typeof a.getCueTextColor === "function" ? a.getCueTextColor(m) : ""; if (c) textEl.style.color = c; else textEl.style.removeProperty("color"); }, setTextStyle: s => { textEl.dataset.textStyle = s || "normal"; }, onTypingStateChange: t => { textEl.classList.toggle("is-typing", Boolean(t)); }, onTypeChar: (_ch, _n, m) => { const a = getParentApi(); if (a && a.playTypeBlip) a.playTypeBlip(m && m.type, m && m.speaker); }, isPunctuationPauseEnabled, onCue: guardedEmitCue, onProgress: guardedEmitProgress, onSaveProgress: bIdx => { const a = getParentApi(); if (a && a.saveFloorProgress) a.saveFloorProgress(mesId, bIdx); }, getTypewriterSpeed, isTtsEnabled, isLatestFloor: () => (api && api.isLatestFloor ? api.isLatestFloor(mesId) : true), onReachEnd: (opts) => (isHostAlive() && api && api.advanceToNextFloor ? api.advanceToNextFloor(mesId, opts) : false), onRewindBase: () => { if (isHostAlive() && api && api.rewindFloorBase) api.rewindFloorBase(mesId); }, onRestoreToCue: (cuesSlice) => { if (isHostAlive() && api && api.restoreFloorToCue) api.restoreFloorToCue(mesId, cuesSlice); }, onSkipStateChange: (enabled) => { if (api && api.syncSkipState) api.syncSkipState(enabled); }, onBeforeShowCue: syncNativeStyle, onAfterTextUpdate: hasResizeObserver ? null : syncFrameHeight, requestFrame: cb => window.requestAnimationFrame(cb), cancelFrame: id => window.cancelAnimationFrame(id) });',
+    '    ctrl = api.createFloorController({ setText: t => { textEl.textContent = t; }, setCueMeta: m => { textEl.dataset.cueType = (m && m.type) || "narration"; const a = getParentApi(); const c = a && typeof a.getCueTextColor === "function" ? a.getCueTextColor(m) : ""; if (c) textEl.style.color = c; else textEl.style.removeProperty("color"); }, setTextStyle: s => { textEl.dataset.textStyle = s || "normal"; }, onTypingStateChange: t => { textEl.classList.toggle("is-typing", Boolean(t)); }, onTypeChar: (_ch, _n, m) => { const a = getParentApi(); if (a && a.playTypeBlip) a.playTypeBlip(m && m.type, m && m.speaker); }, isPunctuationPauseEnabled, onCue: guardedEmitCue, onProgress: guardedEmitProgress, onSaveProgress: bIdx => { const a = getParentApi(); if (a && a.saveFloorProgress) a.saveFloorProgress(mesId, bIdx); }, getTypewriterSpeed, isTtsEnabled, isLatestFloor: () => (api && api.isLatestFloor ? api.isLatestFloor(mesId) : true), onReachEnd: (opts) => (isHostAlive() && api && api.advanceToNextFloor ? api.advanceToNextFloor(mesId, opts) : false), onReachStart: () => (isHostAlive() && api && api.retreatToPrevFloor ? api.retreatToPrevFloor(mesId) : false), onRewindBase: () => { if (isHostAlive() && api && api.rewindFloorBase) api.rewindFloorBase(mesId); }, onRestoreToCue: (cuesSlice) => { if (isHostAlive() && api && api.restoreFloorToCue) api.restoreFloorToCue(mesId, cuesSlice); }, onSkipStateChange: (enabled) => { if (api && api.syncSkipState) api.syncSkipState(enabled); }, onBeforeShowCue: syncNativeStyle, onAfterTextUpdate: hasResizeObserver ? null : syncFrameHeight, requestFrame: cb => window.requestAnimationFrame(cb), cancelFrame: id => window.cancelAnimationFrame(id) });',
     '    ctrl.setCues(cues, { streaming: false });',
     '  } else {',
     '    let i = -1; const show = () => { if (i >= 0 && i < cues.length) { textEl.textContent = cues[i].text || ""; syncFrameHeight(); } };',
-    '    ctrl = { advance: () => { if (i + 1 < cues.length) { i++; show(); } }, goPrev: () => { if (i > 0) { i--; show(); } }, replay: () => { i = 0; show(); }, setAuto: () => {}, onTtsEnded: () => {}, jumpToBlockingCue: idx => { i = Math.max(0, Math.min(cues.length - 1, idx)); show(); }, destroy: () => {} };',
+    '    ctrl = { advance: () => { if (i + 1 < cues.length) { i++; show(); } }, goPrev: () => { if (i > 0) { i--; show(); } }, replay: () => { i = 0; show(); }, setAuto: () => {}, onTtsEnded: () => {}, jumpToBlockingCue: idx => { i = Math.max(0, Math.min(cues.length - 1, idx)); show(); }, jumpToLastBlocking: () => { if (cues.length > 0) { i = cues.length - 1; show(); } }, destroy: () => {} };',
     '  }',
     '  document.body.addEventListener("click", () => { const a = getParentApi(); if (a && a.setActiveFloor && mesId !== null) a.setActiveFloor(mesId); ctrl.advance(false); });',
     '  window.addEventListener("resize", syncFrameHeight);',
-    '  if (hasResizeObserver && wrapEl) new ResizeObserver(syncFrameHeight).observe(wrapEl);',
-    '  window.addEventListener("unload", () => { try { ctrl.destroy(); } catch {} });',
-    '  window.addEventListener("message", (e) => {',
+    '  const frameResizeObserver = (hasResizeObserver && wrapEl) ? new ResizeObserver(syncFrameHeight) : null; if (frameResizeObserver) frameResizeObserver.observe(wrapEl);',
+    '  window.addEventListener("unload", () => { window.removeEventListener("resize", syncFrameHeight); if (typeof onParentMessage === "function") window.removeEventListener("message", onParentMessage); if (frameResizeObserver) { try { frameResizeObserver.disconnect(); } catch {} } try { ctrl.destroy(); } catch {} });',
+    '  const onParentMessage = (e) => {',
     '    if (window.parent && e.source && e.source !== window.parent) return;',
     '    const d = e && e.data; if (!d || d.source !== "stge-plugin") return;',
     '    if (d.command === "replay") { ctrl.replay(); if (d.autoOn) ctrl.setAuto(true); if (d.skipOn) ctrl.setSkip?.(true); syncFrameHeight(); }',
@@ -95,6 +95,7 @@ const REGEX_HTML_TEMPLATE = [
     '    else if (d.command === "skip") ctrl.setSkip?.(Boolean(d.enabled));',
     '    else if (d.command === "cutscene_done") ctrl.onCutsceneDone?.();',
     '    else if (d.command === "jump_to") { ctrl.jumpToBlockingIndex?.(d.blockingIdx); syncFrameHeight(); }',
+    '    else if (d.command === "jump_end") { ctrl.jumpToLastBlocking?.(); syncFrameHeight(); }',
     '    else if (d.command === "sync_height") syncFrameHeight();',
     '    else if (d.command === "tts_ended") ctrl.onTtsEnded();',
     '    else if (d.command === "resolve_choice") ctrl.resolveChoice?.(d.key, d.label);',
@@ -103,7 +104,7 @@ const REGEX_HTML_TEMPLATE = [
     '      if (d.style) { if (d.style.color) document.body.style.color = d.style.color; if (d.style.fontFamily) document.body.style.fontFamily = d.style.fontFamily; if (d.style.fontSize) document.body.style.fontSize = d.style.fontSize; if (d.style.lineHeight) { textEl.style.lineHeight = d.style.lineHeight; textEl.style.minHeight = d.style.lineHeight; } }',
     '      syncFrameHeight();',
     '    }',
-    '  });',
+    '  }; window.addEventListener("message", onParentMessage);',
     '  try { window.parent && window.parent.postMessage({ source: "stge-regex", event: "stge:ready", mesId }, "*"); } catch {}',
     '  if (cues.length > 0) {',
     '    const isLatest = !api || !api.isLatestFloor || api.isLatestFloor(mesId);',
@@ -133,7 +134,7 @@ const REGEX_HTML_TEMPLATE = [
     '```',
 ].join('\n');
 
-export const STGE_REGEX_PRESETS = Object.freeze([
+const STGE_REGEX_PRESETS = Object.freeze([
     {
         id: STGE_MAIN_REGEX_ID,
         scriptName: '[STGE] Galgame 逐段对话框 (<vn_script>)',

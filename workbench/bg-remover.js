@@ -74,7 +74,7 @@ function sampleCornerBackgroundColor(data, width, height) {
     return [rs[mid], gs[mid], bs[mid]];
 }
 
-export async function removeBackgroundCanvas(imageSource, options = {}) {
+async function removeBackgroundCanvas(imageSource, options = {}) {
     const tolerance = Number(options.tolerance ?? 42);
     const feather = Number(options.feather ?? 14);
     const spill = Math.max(0, Math.min(1, Number(options.spillSuppression ?? 0.5)));
@@ -271,7 +271,7 @@ export async function removeBackgroundCanvas(imageSource, options = {}) {
     return { blob, dataUrl };
 }
 
-export async function removeBackgroundExternal(imageBlob, { externalUrl, externalApiKey = '' }) {
+async function removeBackgroundExternal(imageBlob, { externalUrl, externalApiKey = '' }) {
     if (!externalUrl) throw new Error('External background remover URL is not configured.');
     const formData = new FormData();
     formData.append('image', imageBlob, 'sprite.png');

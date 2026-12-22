@@ -1,12 +1,12 @@
-import { DEFAULT_SPRITE_BASE_PROMPT, DEFAULT_ENABLED_DIRECTIVES, DEFAULT_TAKEOVER_CONTINUE_PROMPT, DEFAULT_TAKEOVER_BRANCH_PROMPT, DEFAULT_CHOICE_NUDGE_SOFT_TEMPLATE, DEFAULT_CHOICE_NUDGE_HARD_TEMPLATE, getChatScopeInfo, getScopedDirectiveConfig, getScopedPromptTemplates } from '../core/constants.js';
+import { DEFAULT_SPRITE_BASE_PROMPT, DEFAULT_ILLUST_TO_SPRITE_PROMPT, DEFAULT_ENABLED_DIRECTIVES, DEFAULT_TAKEOVER_CONTINUE_PROMPT, DEFAULT_TAKEOVER_BRANCH_PROMPT, DEFAULT_CHOICE_NUDGE_SOFT_TEMPLATE, DEFAULT_CHOICE_NUDGE_HARD_TEMPLATE, DEFAULT_STORY_EXIT_PROMPT_TEMPLATE, getChatScopeInfo, getScopedDirectiveConfig, getScopedPromptTemplates } from '../core/constants.js';
 import { Popup } from '../../../../popup.js';
-import { DEFAULT_DIRECTOR_PROMPT_TEMPLATE, DEFAULT_THOUGHT_RULE_TEMPLATE, DEFAULT_CG_RULE_TEMPLATE, DEFAULT_AUDIO_RULE_TEMPLATE, DEFAULT_STAGE_STATE_TEMPLATE, DEFAULT_VAR_STATE_TEMPLATE, buildChoiceNudgeBlock } from '../core/prompt-injector.js';
+import { DEFAULT_DIRECTOR_PROMPT_TEMPLATE, DEFAULT_THOUGHT_RULE_TEMPLATE, DEFAULT_CG_RULE_TEMPLATE, DEFAULT_AUDIO_RULE_TEMPLATE, DEFAULT_STAGE_STATE_TEMPLATE, buildChoiceNudgeBlock } from '../core/prompt-injector.js';
 import { readBlobAsDataUrl } from '../core/utils.js';
 import { getProxyBase } from '../core/proxy-config.js';
 import { createResourceEditors } from './resource-editors.js';
 import { createStageManagerPanel } from './stage-manager-panel.js';
 import { buildCgPrompt, DEFAULT_CG_PROMPT_TEMPLATE } from './cg-orchestrator.js';
-import { openImageLightbox, openModalDialog, closeModalDialog, bindBackdropClose } from '../ui/floor-controls.js';
+import { openImageLightbox, openModalDialog, closeModalDialog, bindBackdropClose } from '../ui/modal.js';
 import { createDirectiveEditor } from './sprite/directive-editor.js';
 import { createCostumeAndMacro } from './sprite/costume-and-macro.js';
 import { createHelpModals } from './sprite/help-modals.js';
@@ -14,7 +14,6 @@ import { createExprAndResults } from './sprite/expr-and-results.js';
 import { createSpriteLibrary, extractSpriteName } from './sprite/sprite-library.js';
 import { createAlbumPanel } from './sprite/album-panel.js';
 import { createDirectivesPanel } from './directives-panel.js';
-import { bindVarStatePanel } from './var-state-panel.js';
 
 export function createSpriteWorkbench({ getSettings, saveSettings, runtime }) {
     const { openDirectiveEditorModal, renderDirectiveToggles } = createDirectiveEditor({ getSettings, saveSettings });
@@ -352,6 +351,8 @@ function wireWorkbenchEvents(modal) {
     }
 
     const spriteLibrary = createSpriteLibrary({
+        getSettings,
+        saveSettings,
         runtime,
         openImageLightbox,
         setWorkbenchRefImage,
@@ -509,17 +510,51 @@ function wireWorkbenchEvents(modal) {
         saveSettings();
     });
 
+    const toSpriteBtn = modal.querySelector('#stge-wb-preset-to-sprite');
+    toSpriteBtn?.addEventListener('click', () => {
+        const promptEl = modal.querySelector('#stge-wb-base-prompt');
+        if (!promptEl) return;
+        const alreadyActive = toSpriteBtn.classList.contains('is-active');
+        const s = getSettings();
+        if (alreadyActive) {
+            toSpriteBtn.classList.remove('is-active');
+            s.spritePromptMode = 'default';
+            const prevPrompt = (typeof s.spritePrevBasePrompt === 'string' && s.spritePrevBasePrompt.trim())
+                ? s.spritePrevBasePrompt
+                : DEFAULT_SPRITE_BASE_PROMPT;
+            promptEl.value = prevPrompt;
+            delete s.spritePrevBasePrompt;
+            syncKeyColorUI(modal, s.bgRemover?.keyColor || 'transparent', { updatePrompt: true, persist: false });
+            syncEmoMacroUI(modal, { persist: true });
+            s.spriteBasePrompt = promptEl.value;
+            saveSettings();
+            window.toastr?.info('已取消「插画转立绘」，已还原切换前的提示词', 'ST Galgame Engine');
+            return;
+        }
+        s.spritePrevBasePrompt = promptEl.value;
+        toSpriteBtn.classList.add('is-active');
+        s.spritePromptMode = 'illust_to_sprite';
+        promptEl.value = DEFAULT_ILLUST_TO_SPRITE_PROMPT;
+        syncKeyColorUI(modal, s.bgRemover?.keyColor || 'transparent', { updatePrompt: true, persist: false });
+        syncEmoMacroUI(modal, { persist: true });
+        s.spriteBasePrompt = promptEl.value;
+        saveSettings();
+        window.toastr?.info('已切换为「插画转立绘」提示词（透明底直出）：建议先只勾选 1 个基础表情生成标准立绘，再将其设为基准图做后续差分', 'ST Galgame Engine');
+    });
+
     modal.querySelector('#stge-wb-reset-base-prompt')?.addEventListener('click', () => {
         const promptEl = modal.querySelector('#stge-wb-base-prompt');
         if (!promptEl) return;
-        promptEl.value = DEFAULT_SPRITE_BASE_PROMPT;
+        const isIllustMode = Boolean(toSpriteBtn?.classList.contains('is-active'));
+        promptEl.value = isIllustMode ? DEFAULT_ILLUST_TO_SPRITE_PROMPT : DEFAULT_SPRITE_BASE_PROMPT;
         const s = getSettings();
-        syncKeyColorUI(modal, s.bgRemover?.keyColor || '#00FF00', { updatePrompt: true, persist: false });
+        s.spritePromptMode = isIllustMode ? 'illust_to_sprite' : 'default';
+        syncKeyColorUI(modal, s.bgRemover?.keyColor || 'transparent', { updatePrompt: true, persist: false });
         syncEmoMacroUI(modal, { persist: true });
         s.spriteBasePrompt = promptEl.value;
         saveSettings();
         syncEmoMacroUI(modal, { persist: true });
-        window.toastr?.info('已恢复默认画风与景别锁定提示词', 'ST Galgame Engine');
+        window.toastr?.info(isIllustMode ? '已恢复默认「插画转立绘」提示词' : '已恢复默认画风与景别锁定提示词', 'ST Galgame Engine');
     });
 
     const startBatchBtn = modal.querySelector('#stge-wb-start-batch');
@@ -786,11 +821,11 @@ function wireWorkbenchEvents(modal) {
         const setEl = (q, v) => { const el = modal.querySelector(q); if (el) el.value = v; };
         setEl('#stge-wb-prompt-template', pick(pt?.directorPromptTemplate, s.directorPromptTemplate, DEFAULT_DIRECTOR_PROMPT_TEMPLATE));
         setEl('#stge-wb-stage-state-template', pick(pt?.stageStateTemplate, s.stageStateTemplate, DEFAULT_STAGE_STATE_TEMPLATE));
-        setEl('#stge-wb-var-state-template', pick(pt?.varStateTemplate, s.varStateTemplate, DEFAULT_VAR_STATE_TEMPLATE));
         setEl('#stge-wb-takeover-continue-tpl', pick(pt?.takeoverContinuePrompt, s.takeoverContinuePrompt, DEFAULT_TAKEOVER_CONTINUE_PROMPT));
         setEl('#stge-wb-takeover-branch-tpl', pick(pt?.takeoverBranchPrompt, s.takeoverBranchPrompt, DEFAULT_TAKEOVER_BRANCH_PROMPT));
         setEl('#stge-wb-choice-nudge-soft-tpl', pick(pt?.choiceNudgeSoftTemplate, s.choiceNudgeSoftTemplate, DEFAULT_CHOICE_NUDGE_SOFT_TEMPLATE));
         setEl('#stge-wb-choice-nudge-hard-tpl', pick(pt?.choiceNudgeHardTemplate, s.choiceNudgeHardTemplate, DEFAULT_CHOICE_NUDGE_HARD_TEMPLATE));
+        setEl('#stge-wb-story-exit-tpl', pick(pt?.storyExitPromptTemplate, s.storyExitPromptTemplate, DEFAULT_STORY_EXIT_PROMPT_TEMPLATE));
         updatePromptScopeUi();
         refreshChoiceNudgeStatus();
     };
@@ -843,16 +878,18 @@ function wireWorkbenchEvents(modal) {
         const cnDepthEl = modal.querySelector('#stge-wb-choice-nudge-depth');
         if (cnDepthEl) s.choiceNudgeDepth = Math.max(0, Math.floor(Number(cnDepthEl.value ?? 0) || 0));
         s.fuzzyTagMatch = modal.querySelector('#stge-wb-fuzzy-tag-match')?.checked !== false;
-        s.omitPromptResourceTags = Boolean(modal.querySelector('#stge-wb-omit-prompt-tags')?.checked);
+        s.omitPromptBgTags = Boolean(modal.querySelector('#stge-wb-omit-bg-tags')?.checked);
+        s.omitPromptAudioTags = Boolean(modal.querySelector('#stge-wb-omit-audio-tags')?.checked);
+        s.omitPromptResourceTags = s.omitPromptBgTags && s.omitPromptAudioTags;
         s.omitPromptExpressions = Boolean(modal.querySelector('#stge-wb-omit-prompt-exprs')?.checked);
         const payload = {
             directorPromptTemplate: normTpl(valOf('#stge-wb-prompt-template'), DEFAULT_DIRECTOR_PROMPT_TEMPLATE),
             stageStateTemplate: normTpl(valOf('#stge-wb-stage-state-template'), DEFAULT_STAGE_STATE_TEMPLATE, true),
-            varStateTemplate: normTpl(valOf('#stge-wb-var-state-template'), DEFAULT_VAR_STATE_TEMPLATE, true),
             takeoverContinuePrompt: normTpl(valOf('#stge-wb-takeover-continue-tpl'), DEFAULT_TAKEOVER_CONTINUE_PROMPT),
             takeoverBranchPrompt: normTpl(valOf('#stge-wb-takeover-branch-tpl'), DEFAULT_TAKEOVER_BRANCH_PROMPT),
             choiceNudgeSoftTemplate: normTpl(valOf('#stge-wb-choice-nudge-soft-tpl'), DEFAULT_CHOICE_NUDGE_SOFT_TEMPLATE),
             choiceNudgeHardTemplate: normTpl(valOf('#stge-wb-choice-nudge-hard-tpl'), DEFAULT_CHOICE_NUDGE_HARD_TEMPLATE),
+            storyExitPromptTemplate: normTpl(valOf('#stge-wb-story-exit-tpl'), DEFAULT_STORY_EXIT_PROMPT_TEMPLATE),
         };
         const scopeKey = getPromptScopeKey();
         if (scopeKey !== 'global') {
@@ -873,11 +910,11 @@ function wireWorkbenchEvents(modal) {
         } else {
             s.directorPromptTemplate = payload.directorPromptTemplate;
             s.stageStateTemplate = payload.stageStateTemplate;
-            s.varStateTemplate = payload.varStateTemplate;
             s.takeoverContinuePrompt = payload.takeoverContinuePrompt;
             s.takeoverBranchPrompt = payload.takeoverBranchPrompt;
             s.choiceNudgeSoftTemplate = payload.choiceNudgeSoftTemplate;
             s.choiceNudgeHardTemplate = payload.choiceNudgeHardTemplate;
+            s.storyExitPromptTemplate = payload.storyExitPromptTemplate;
         }
         saveSettings();
         updatePromptScopeUi();
@@ -889,7 +926,6 @@ function wireWorkbenchEvents(modal) {
         const nextScope = e.target.value || 'global';
         const s = getSettings(); s.workbenchPromptScope = nextScope; saveSettings();
         loadPromptScopeFields(nextScope);
-        modal._refreshVarStatePanel?.();
     });
     modal.querySelector('#stge-wb-prompt-import')?.addEventListener('click', () => {
         runtime.resourceEditors?.scopeHelper?.openImportScopeModal?.(modal, 'prompt', {
@@ -944,11 +980,11 @@ function wireWorkbenchEvents(modal) {
         s.thoughtRuleTemplate = '';
         s.audioRuleTemplate = '';
         s.stageStateTemplate = '';
-        s.varStateTemplate = '';
         s.takeoverContinuePrompt = '';
         s.takeoverBranchPrompt = '';
         s.choiceNudgeSoftTemplate = '';
         s.choiceNudgeHardTemplate = '';
+        s.storyExitPromptTemplate = '';
         s.enabledDirectives = { ...DEFAULT_ENABLED_DIRECTIVES };
         s.directivePromptOverrides = {};
         s.choiceSendMode = 'auto';
@@ -982,14 +1018,12 @@ function wireWorkbenchEvents(modal) {
             const pane = modal.querySelector(`.stge-subrule-pane[data-subrule-pane="${key}"]`);
             if (pane) {
                 pane.style.display = 'block';
-                if (key === 'vars') modal._refreshVarStatePanel?.();
-                else if (key === 'choice_nudge') modal._refreshChoiceNudgeStatus?.();
+                if (key === 'choice_nudge') modal._refreshChoiceNudgeStatus?.();
                 else pane.querySelector('textarea')?.focus();
             }
         });
     });
 
-    bindVarStatePanel({ modal, getSettings, saveSettings, runtime, getPromptScopeKey });
 
     modal.querySelector('#stge-wb-macro-help').addEventListener('click', () => {
         openMacroHelpModal();
@@ -1099,6 +1133,9 @@ async function openWorkbench(initialTab = null) {
         setVal('#stge-wb-comfy-wf', s.imageApi?.comfyui?.workflowJson || '');
 
         setVal('#stge-wb-base-prompt', s.spriteBasePrompt ?? DEFAULT_SPRITE_BASE_PROMPT);
+        const isIllustMode = s.spritePromptMode === 'illust_to_sprite'
+            || String(s.spriteBasePrompt || '').includes('将参考插画中的主要角色提取并重绘');
+        modal.querySelector('#stge-wb-preset-to-sprite')?.classList.toggle('is-active', isIllustMode);
         const poseChipsBar = modal.querySelector('#stge-wb-pose-chips');
         const addPoseBtn = modal.querySelector('#stge-wb-add-pose-preset');
         const basePromptEl = modal.querySelector('#stge-wb-base-prompt');
@@ -1297,7 +1334,7 @@ async function openWorkbench(initialTab = null) {
         setVal('#stge-wb-bg-mode', s.bgRemover?.mode || 'chromakey');
         const extRow = modal.querySelector('#stge-wb-bg-ext-row');
         if (extRow) extRow.style.display = (s.bgRemover?.mode || 'chromakey') === 'external' ? '' : 'none';
-        syncKeyColorUI(modal, s.bgRemover?.keyColor || '#00FF00', { updatePrompt: true, persist: false });
+        syncKeyColorUI(modal, s.bgRemover?.keyColor || 'transparent', { updatePrompt: true, persist: false });
         setVal('#stge-wb-bg-tol', s.bgRemover?.tolerance ?? 42);
         setVal('#stge-wb-bg-feather', s.bgRemover?.feather ?? 14);
         setVal('#stge-wb-bg-ext-url', s.bgRemover?.externalUrl || '');
@@ -1381,7 +1418,8 @@ async function openWorkbench(initialTab = null) {
         setVal('#stge-wb-choice-send-mode', s.choiceSendMode || 'auto');
         setChk('#stge-wb-inject-prompt', s.injectPrompt);
         setChk('#stge-wb-fuzzy-tag-match', s.fuzzyTagMatch !== false);
-        setChk('#stge-wb-omit-prompt-tags', Boolean(s.omitPromptResourceTags));
+        setChk('#stge-wb-omit-bg-tags', typeof s.omitPromptBgTags === 'boolean' ? s.omitPromptBgTags : Boolean(s.omitPromptResourceTags));
+        setChk('#stge-wb-omit-audio-tags', typeof s.omitPromptAudioTags === 'boolean' ? s.omitPromptAudioTags : Boolean(s.omitPromptResourceTags));
         setChk('#stge-wb-omit-prompt-exprs', Boolean(s.omitPromptExpressions));
         const curPos = (s.injectPosition === 'before_chat' || s.injectPosition === 'system_top') ? s.injectPosition : 'in_chat';
         setVal('#stge-wb-inject-position', curPos);
@@ -1456,6 +1494,11 @@ async function openWorkbench(initialTab = null) {
     openModalDialog(modal);
 }
 
+    async function ensureWorkbenchModal() {
+        await mountWorkbenchIfNeeded();
+        return document.getElementById('stge-workbench-modal');
+    }
+
     async function setRefImageFromDataUrl(dataUrl) {
         const modal = await ensureWorkbenchModal();
         setWorkbenchRefImage(modal, dataUrl);
@@ -1490,12 +1533,44 @@ async function openWorkbench(initialTab = null) {
         runtime.resourceEditors?.addBgMapping?.(modal, tag, url);
     }
 
+    async function ensureMounted() {
+        return await ensureWorkbenchModal();
+    }
+
+    function renderSpriteResults() {
+        const modal = document.getElementById('stge-workbench-modal');
+        if (modal) renderWorkbenchResults(modal);
+    }
+
+    function setSpriteBottomView(view) {
+        const modal = document.getElementById('stge-workbench-modal');
+        modal?._setSpriteBottomView?.(view);
+    }
+
+    function setSpriteTargetFolder(folder) {
+        const modal = document.getElementById('stge-workbench-modal');
+        const val = String(folder || '').trim();
+        if (!modal || !val) return;
+        modal.dataset.baseCharFolder = val;
+        const inp = modal.querySelector('#stge-wb-char-folder');
+        if (inp) inp.value = val;
+        const sel = modal.querySelector('#stge-wb-char-select');
+        if (sel && [...sel.options].some(o => o.value === val)) sel.value = val;
+    }
+
     return {
         openWorkbench,
+        ensureMounted,
         setRefImageFromDataUrl,
         addSpriteToPreview,
         setBgRefImageUrl,
         addBgMapping,
+        renderSpriteResults,
+        setSpriteBottomView,
+        setSpriteTargetFolder,
+        allocateSpriteSlot: allocateUniqueResultSlot,
+        buildSpritePrompt: buildSpriteFullPrompt,
+        sanitizeExprName,
     };
 }
 

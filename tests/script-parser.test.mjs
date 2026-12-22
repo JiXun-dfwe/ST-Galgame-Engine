@@ -313,4 +313,24 @@ Alice: "联系我请发 a@b.com，我……@wait(0.8)@anim(Alice, flinch)其实�
         assert.deepEqual({ path: cues[2].path, op: cues[2].op, value: cues[2].value }, { path: '背包', op: 'remove', value: '旧钥匙' });
         assert.deepEqual({ path: cues[3].path, op: cues[3].op, value: cues[3].value }, { path: '角色.临时状态', op: 'remove', value: undefined });
     });
+
+    it('keeps narrative lines containing colons as narration instead of mistaking clauses for speakers', () => {
+        const { cues } = parseScriptWithErrors([
+            '<vn_script>',
+            '而紧挨着我下面那一行日期，签着工整清秀的三个字：朝仓汐。',
+            '泛黄的借书卡背面写着：1998年5月。',
+            '朝仓汐(轻叹)：「好久不见。」',
+            '朝仓汐：「嗯。」',
+            '</vn_script>',
+        ].join('\n'));
+        assert.equal(cues.length, 4);
+        assert.equal(cues[0].type, 'narration');
+        assert.equal(cues[0].speaker, '');
+        assert.equal(cues[1].type, 'narration');
+        assert.equal(cues[1].speaker, '');
+        assert.equal(cues[2].type, 'dialogue');
+        assert.equal(cues[2].speaker, '朝仓汐');
+        assert.equal(cues[3].type, 'dialogue');
+        assert.equal(cues[3].speaker, '朝仓汐');
+    });
 });

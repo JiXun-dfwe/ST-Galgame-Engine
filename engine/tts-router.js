@@ -80,10 +80,28 @@ export class TtsRouter {
         const bindings = getScopedVoiceBindings(settings, this.getContext?.());
         const key = String(speaker || 'Narrator').trim() || 'Narrator';
 
-        if (bindings[key]) return bindings[key];
-        const lower = key.toLowerCase();
-        const foundKey = Object.keys(bindings).find(k => k.toLowerCase() === lower);
-        if (foundKey) return bindings[foundKey];
+        const lookup = (candidate) => {
+            const c = String(candidate || '').trim();
+            if (!c) return null;
+            if (bindings[c]) return bindings[c];
+            const lower = c.toLowerCase();
+            const foundKey = Object.keys(bindings).find(k => k.toLowerCase() === lower);
+            return foundKey ? bindings[foundKey] : null;
+        };
+
+        const direct = lookup(key);
+        if (direct) return direct;
+
+        const povResolved = this.tavernBridge?.resolvePovSpeaker?.(key);
+        if (povResolved && povResolved !== key) {
+            const povHit = lookup(povResolved);
+            if (povHit) return povHit;
+        }
+        const charResolved = this.tavernBridge?.resolveCharacter?.(key)?.name;
+        if (charResolved && charResolved !== key) {
+            const charHit = lookup(charResolved);
+            if (charHit) return charHit;
+        }
 
         return null;
     }

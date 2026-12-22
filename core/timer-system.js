@@ -28,7 +28,7 @@ export function computeTimerChoiceId({ anchor = '', options = [] } = {}) {
     return `choice:${_fnv1aHash(sig || 'empty')}`;
 }
 
-export function normalizeExpiredTimers(raw) {
+function normalizeExpiredTimers(raw) {
     if (!raw) return {};
     let obj = raw;
     if (typeof raw === 'string') {
@@ -66,7 +66,7 @@ export function getExpiredTimerTarget(rawMap, choiceId) {
     return Object.prototype.hasOwnProperty.call(norm, id) ? norm[id] : null;
 }
 
-export function applyExpiredTimerToOverlay(overlayEl, timeoutTarget = 1) {
+function applyExpiredTimerToOverlay(overlayEl, timeoutTarget = 1) {
     if (!overlayEl) return;
     const buttons = Array.from(overlayEl.querySelectorAll('.stge-choice-btn'));
     if (!buttons.length) return;

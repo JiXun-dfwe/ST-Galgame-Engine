@@ -2,7 +2,7 @@ import { DIRECTIVE_TOGGLE_DEFS, DEFAULT_ENABLED_DIRECTIVES } from '../../core/co
 import { DIRECTIVE_SPEC_MAP } from '../../core/prompt-injector.js';
 import { resolveScopedCustomDirectives, DIRECTIVE_CATEGORY_LABELS } from '../../core/directive-registry.js';
 import { escapeHtml } from '../../core/utils.js';
-import { openModalDialog, closeModalDialog, bindBackdropClose } from '../../ui/floor-controls.js';
+import { openModalDialog, closeModalDialog, bindBackdropClose } from '../../ui/modal.js';
 
 export function createDirectiveEditor({ getSettings, saveSettings }) {
 function openDirectiveEditorModal(dirKey, onUpdated = null) {

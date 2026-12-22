@@ -199,6 +199,14 @@ export class FloorController {
     emitProgress(hasMore) {
         if (this._destroyed) return;
         this.adapter.onProgress?.(this.getProgressText(), Boolean(hasMore));
+        const isFloorEnd = !this.streaming
+            && !this.typing
+            && !this.awaitingChoice
+            && !this.waitingCutscene
+            && !this.waitingDelay
+            && this.cueIdx >= 0
+            && !this.hasMore();
+        this.adapter.onFloorEndStateChange?.(isFloorEnd);
     }
 
     _trackAutoResetCue(cue) {
@@ -566,10 +574,10 @@ export class FloorController {
         this.pendingTextStyle = null;
         this.adapter.setTextStyle?.(startStyle);
 
-        const prefix = isDlg ? '「' : (isThought ? '（' : '');
+        const prefix = isDlg ? '「' : '';
         const display = isDlg
             ? `${prefix}${cue.text || ''}」`
-            : (isThought ? `${prefix}${cue.text || ''}）` : (cue.text || ''));
+            : (cue.text || '');
         this._renderText(display, {
             instant: Boolean(instant || startSpeed?.instant),
             inlineCues: cue.inlineCues || [],
@@ -700,6 +708,33 @@ export class FloorController {
         return false;
     }
 
+    jumpToLastBlocking() {
+        if (this._destroyed || !Array.isArray(this.cues) || this.cues.length === 0) return false;
+        let lastMainIdx = -1;
+        let lastAnyIdx = -1;
+        let inBranchBlock = false;
+        for (let i = 0; i < this.cues.length; i++) {
+            const c = this.cues[i];
+            if (!c) continue;
+            if (c.type === CUE_TYPE.BRANCH) {
+                inBranchBlock = true;
+                continue;
+            }
+            if (c.type === CUE_TYPE.ENDBRANCH) {
+                inBranchBlock = false;
+                continue;
+            }
+            if (c.blocking) {
+                lastAnyIdx = i;
+                if (!inBranchBlock) lastMainIdx = i;
+            }
+        }
+        const targetIdx = lastMainIdx >= 0 ? lastMainIdx : lastAnyIdx;
+        if (targetIdx < 0) return false;
+        this._highestPlayedIdx = Math.max(this._highestPlayedIdx, targetIdx);
+        return this.jumpToBlockingCue(targetIdx, { silent: false, instant: true });
+    }
+
     resolveChoice(key, label = '') {
         if (this._destroyed || !this.awaitingChoice) return;
         this.awaitingChoice = false;
@@ -742,11 +777,19 @@ export class FloorController {
                     }
                     continue;
                 }
-                let hasBranch = false;
+                const branchKeySet = new Set();
                 for (let j = this.cueIdx + 1; j < this.cues.length; j++) {
-                    if (this.cues[j]?.type === CUE_TYPE.BRANCH) { hasBranch = true; break; }
+                    const nextCue = this.cues[j];
+                    if (nextCue?.type === CUE_TYPE.CHOICE) break;
+                    if (nextCue?.type === CUE_TYPE.BRANCH) {
+                        const bk = String(nextCue.key || '').trim().toLowerCase();
+                        if (bk) branchKeySet.add(bk);
+                    }
                 }
-                if (!hasBranch && this.streaming) {
+                const branchKeys = Array.from(branchKeySet);
+                const hasBranch = branchKeys.length > 0;
+                const optionCount = Array.isArray(cue.options) ? cue.options.length : 0;
+                if (this.streaming && (!hasBranch || branchKeys.length < optionCount)) {
                     this.cueIdx--;
                     this.waitingForMore = true;
                     return;
@@ -758,7 +801,8 @@ export class FloorController {
                 }
                 this.awaitingChoice = true;
                 this.stopTimers();
-                this.adapter.onCue?.({ ...cue, hasBranch }, null);
+                this.adapter.onFloorEndStateChange?.(false);
+                this.adapter.onCue?.({ ...cue, hasBranch, branchKeys }, null);
                 return;
             }
             if (cue.type === CUE_TYPE.BRANCH) {
@@ -777,7 +821,10 @@ export class FloorController {
                 continue;
             }
             if (cue.type === CUE_TYPE.ENDBRANCH) {
-                this._selectedBranchKey = null;
+                const nextIsBranch = this.cues[this.cueIdx + 1]?.type === CUE_TYPE.BRANCH;
+                if (this._inBranch || !nextIsBranch) {
+                    this._selectedBranchKey = null;
+                }
                 this._inBranch = false;
                 continue;
             }
@@ -875,6 +922,9 @@ export class FloorController {
     goPrev() {
         if (this._destroyed) return;
         this.stopTimers();
+        this.awaitingChoice = false;
+        this.waitingDelay = false;
+        this.waitingCutscene = false;
         this.speedMultiplier = 1;
         this.pendingSpeed = null;
         this.pendingAutoNext = null;
@@ -883,7 +933,12 @@ export class FloorController {
         this.adapter.setTextStyle?.('normal');
         let p = this.cueIdx - 1;
         while (p >= 0 && !this.cues[p]?.blocking) p--;
-        if (p < 0) return;
+        if (p < 0) {
+            if (typeof this.adapter.onReachStart === 'function') {
+                this.adapter.onReachStart();
+            }
+            return;
+        }
         this.cueIdx = p;
         this._restoreStageTo(this.cueIdx, { includeTarget: false });
         this.showBlockingCue(this.cueIdx, { silent: false, instant: false });

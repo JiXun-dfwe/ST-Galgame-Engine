@@ -68,6 +68,29 @@ test('core/proxy-sync', async (t) => {
         assert.equal(settings.varStateTemplate, undefined);
     });
 
+    await t.test('strips accidental wrapping quotes from bgMappings and audioPools keys', () => {
+        const settings = {
+            bgMappings: { '"old_bg"': '/bg/1.jpg' },
+            audioPools: { bgm: {}, amb: {}, sfx: {} },
+        };
+        const res = applyStgePatchToSettings(settings, {
+            scope: 'global',
+            bgMappings: { '"new_bg, 新背景"': '/bg/2.jpg' },
+            bgRenames: { '"old_bg"': '"old_bg, 旧背景"' },
+            audioPools: {
+                bgm: { '"victorian_waltz, 维多利亚圆舞曲"': ['/api/plugins/stge-proxy/audio/netease/favorite/554926447'] },
+                sfx: { '“door_open, 开门”': ['/sfx/door.mp3'] },
+            },
+        });
+        assert.equal(res.changed, true);
+        assert.equal(res.bgRenamed, 1);
+        assert.equal(settings.bgMappings['old_bg, 旧背景'], '/bg/1.jpg');
+        assert.equal(settings.bgMappings['"old_bg"'], undefined);
+        assert.equal(settings.bgMappings['new_bg, 新背景'], '/bg/2.jpg');
+        assert.deepEqual(settings.audioPools.bgm['victorian_waltz, 维多利亚圆舞曲'], ['/api/plugins/stge-proxy/audio/netease/favorite/554926447']);
+        assert.deepEqual(settings.audioPools.sfx['door_open, 开门'], ['/sfx/door.mp3']);
+    });
+
     await t.test('executeStReload: targeted worldbook reload only evicts target book & reloads matching editor', async () => {
         const cache = new Map([['BookA', { entries: {} }], ['BookB', { entries: {} }]]);
         let listUpdated = false;
@@ -218,5 +241,58 @@ test('core/proxy-sync', async (t) => {
         assert.equal(r2.ok, true);
         assert.equal(sets.get('STGE工具').get('跳转').updated, true);
         assert.equal(sets.get('STGE工具').get('跳转').message, '/echo ok');
+    });
+
+    await t.test('executeStReload: persona updates power_user and refreshes active persona UI', async () => {
+        const fakePowerUser = {
+            personas: { 'user-default.png': 'OldUser' },
+            persona_descriptions: { 'user-default.png': { description: 'old', position: 0, depth: 2, role: 0, lorebook: '', title: '' } },
+            default_persona: 'user-default.png',
+            persona_description: 'old',
+        };
+        let setUserNameArg = '';
+        let descRefreshed = false;
+        let avatarsRefreshed = false;
+        let savedDebounced = false;
+        const r = await executeStReload(
+            {
+                type: 'persona',
+                avatar: 'user-default.png',
+                name: '林深',
+                description: '高二转校生，随身带着旧相机。',
+                title: '主线主角',
+                lorebook: 'STGE主世界书',
+                position: 0,
+                depth: 2,
+                role: 0,
+                isDefault: true,
+                setActive: false,
+            },
+            {
+                importModule: async (p) => {
+                    if (p === '/scripts/power-user.js') return { power_user: fakePowerUser };
+                    if (p === '/scripts/personas.js') {
+                        return {
+                            user_avatar: 'user-default.png',
+                            setPersonaDescription: () => { descRefreshed = true; },
+                            getUserAvatars: async () => { avatarsRefreshed = true; },
+                        };
+                    }
+                    if (p === '/script.js') return { setUserName: (n) => { setUserNameArg = n; } };
+                    return {};
+                },
+                getContext: () => ({ saveSettingsDebounced: () => { savedDebounced = true; } }),
+                toastr: { success: () => {} },
+            },
+        );
+        assert.equal(r.ok, true);
+        assert.equal(r.liveUpdated, true);
+        assert.equal(fakePowerUser.personas['user-default.png'], '林深');
+        assert.equal(fakePowerUser.persona_descriptions['user-default.png'].description, '高二转校生，随身带着旧相机。');
+        assert.equal(fakePowerUser.persona_description, '高二转校生，随身带着旧相机。');
+        assert.equal(setUserNameArg, '林深');
+        assert.equal(descRefreshed, true);
+        assert.equal(avatarsRefreshed, true);
+        assert.equal(savedDebounced, true);
     });
 });

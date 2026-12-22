@@ -1,4 +1,23 @@
-import { SNAPSHOT_KEY, CUE_TYPE, getAutoResetMeta } from './constants.js';
+import { SNAPSHOT_KEY, CUE_TYPE, getAutoResetMeta, isFirstPersonSpeaker, isOmniscientPov, POV_OMNISCIENT, POV_RESET_RE } from './constants.js';
+import { isStoryGraphActive, isValidStoryTransition, findAutoTriggerEdge, sanitizeStoryId } from './story-graph.js';
+
+const RE_INVALID_ACTOR_PUNCT = /[，,。！？!?；;、…—–“”"''‘’「」『』《》<>【】\[\]]/;
+const RE_NARRATIVE_ACTOR_END = /(?:写着|写道|印着|刻着|贴着|挂着|标着|签着|落款|显示|提示|说道|问道|答道|笑道|叹道|低语道|轻声道|喃喃道|想道|如下)$/;
+function isValidSnapshotActorKey(name) {
+    const s = String(name || '').trim();
+    if (!s || s.length > 24 || /^https?$/i.test(s)) return false;
+    if (RE_INVALID_ACTOR_PUNCT.test(s)) return false;
+    if (RE_NARRATIVE_ACTOR_END.test(s)) return false;
+    return true;
+}
+function sanitizeActiveSprites(raw) {
+    if (!raw || typeof raw !== 'object') return {};
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) {
+        if (isValidSnapshotActorKey(k)) out[k] = structuredClone(v);
+    }
+    return out;
+}
 
 export function createEmptySnapshot(partial = {}) {
     return {
@@ -12,6 +31,7 @@ export function createEmptySnapshot(partial = {}) {
         activeCg: partial.activeCg ?? null,
         cgMotion: partial.cgMotion ?? null,
         portrait: partial.portrait ? structuredClone(partial.portrait) : null,
+        pov: partial.pov ?? null,
         camera: partial.camera ? structuredClone(partial.camera) : null,
         filter: partial.filter ?? null,
         weather: partial.weather ? structuredClone(partial.weather) : null,
@@ -22,16 +42,20 @@ export function createEmptySnapshot(partial = {}) {
         spotlight: partial.spotlight ? { ...partial.spotlight } : null,
         bgBlur: Number(partial.bgBlur) || 0,
         eyelid: partial.eyelid ?? null,
-        activeSprites: partial.activeSprites ? structuredClone(partial.activeSprites) : {},
-        lastSpeaker: partial.lastSpeaker ?? null,
+        activeSprites: sanitizeActiveSprites(partial.activeSprites),
+        lastSpeaker: isValidSnapshotActorKey(partial.lastSpeaker) ? partial.lastSpeaker : null,
         selectedChoice: partial.selectedChoice ?? null,
-        vars: partial.vars ? structuredClone(partial.vars) : {},
         ending: partial.ending ? { ...partial.ending } : null,
+        storyNodeId: partial.storyNodeId ? sanitizeStoryId(partial.storyNodeId, '') : null,
+        storyNodeTurns: Math.max(0, Math.floor(Number(partial.storyNodeTurns) || 0)),
+        visitedNodeIds: Array.isArray(partial.visitedNodeIds)
+            ? [...new Set(partial.visitedNodeIds.map(id => sanitizeStoryId(id, '')).filter(Boolean))]
+            : [],
         updatedAt: Date.now(),
     };
 }
 
-export function applySingleCueToSnapshot(snap, cue) {
+export function applySingleCueToSnapshot(snap, cue, { storyGraph = null, resolveVar = null } = {}) {
     if (!cue) return;
     switch (cue.type) {
         case CUE_TYPE.BG:
@@ -170,6 +194,13 @@ export function applySingleCueToSnapshot(snap, cue) {
             }
             break;
         }
+        case CUE_TYPE.POV: {
+            const sp = String(cue.speaker || '').trim();
+            if (!sp || POV_RESET_RE.test(sp)) snap.pov = null;
+            else if (isOmniscientPov(sp)) snap.pov = POV_OMNISCIENT;
+            else snap.pov = sp;
+            break;
+        }
         case CUE_TYPE.CAMERA: {
             const zoom = Number(cue.zoom ?? 1);
             const panX = Number(cue.panX ?? 0);
@@ -227,23 +258,35 @@ export function applySingleCueToSnapshot(snap, cue) {
             snap.ending = { type: cue.endType || 'normal', title: cue.title || '', subtitle: cue.subtitle || '' };
             break;
         }
-        case CUE_TYPE.VAR: {
-            if (!cue.path) break;
-            if (/^(local|global):/i.test(String(cue.path).trim())) break;
-            if (!snap.vars || typeof snap.vars !== 'object') snap.vars = {};
-            const prev = snap.vars[cue.path];
-            if (cue.op === 'add') {
-                const base = typeof prev === 'number' && Number.isFinite(prev) ? prev : 0;
-                snap.vars[cue.path] = base + (Number(cue.value) || 0);
-            } else {
-                snap.vars[cue.path] = cue.value;
+        case CUE_TYPE.NODE: {
+            const targetId = sanitizeStoryId(cue.nodeId, '');
+            if (!targetId) break;
+            if (isStoryGraphActive(storyGraph)) {
+                const fromId = snap.storyNodeId || storyGraph.startNodeId;
+                if (!isValidStoryTransition(storyGraph, fromId, targetId, { resolveVar, turns: snap.storyNodeTurns })) {
+                    break;
+                }
+                const visited = new Set(Array.isArray(snap.visitedNodeIds) ? snap.visitedNodeIds : []);
+                if (fromId) visited.add(fromId);
+                visited.add(targetId);
+                snap.storyNodeId = targetId;
+                snap.storyNodeTurns = 0;
+                snap.visitedNodeIds = [...visited];
+            } else if (!storyGraph) {
+                const visited = new Set(Array.isArray(snap.visitedNodeIds) ? snap.visitedNodeIds : []);
+                if (snap.storyNodeId) visited.add(snap.storyNodeId);
+                visited.add(targetId);
+                snap.storyNodeId = targetId;
+                snap.storyNodeTurns = 0;
+                snap.visitedNodeIds = [...visited];
             }
             break;
         }
         case CUE_TYPE.EXPRESSION: {
             if (!cue.speaker) break;
-            const prev = snap.activeSprites[cue.speaker] || {};
-            snap.activeSprites[cue.speaker] = {
+            const who = (isFirstPersonSpeaker(cue.speaker) && snap.pov && !isOmniscientPov(snap.pov)) ? snap.pov : cue.speaker;
+            const prev = snap.activeSprites[who] || {};
+            snap.activeSprites[who] = {
                 expression: cue.expression || prev.expression || 'neutral',
                 position: prev.position || 'center',
                 distance: prev.distance || 'normal',
@@ -254,12 +297,11 @@ export function applySingleCueToSnapshot(snap, cue) {
             };
             break;
         }
-        case CUE_TYPE.SHOW:
-        case CUE_TYPE.THOUGHT:
-        case CUE_TYPE.DIALOGUE: {
+        case CUE_TYPE.SHOW: {
             if (!cue.speaker) break;
-            const prev = snap.activeSprites[cue.speaker] || {};
-            snap.activeSprites[cue.speaker] = {
+            const who = (isFirstPersonSpeaker(cue.speaker) && snap.pov && !isOmniscientPov(snap.pov)) ? snap.pov : cue.speaker;
+            const prev = snap.activeSprites[who] || {};
+            snap.activeSprites[who] = {
                 expression: cue.expression || prev.expression || 'neutral',
                 position: cue.position || prev.position || 'center',
                 distance: cue.distance || prev.distance || 'normal',
@@ -268,6 +310,36 @@ export function applySingleCueToSnapshot(snap, cue) {
                 visible: true,
                 costume: prev.costume || null,
             };
+            snap.lastSpeaker = cue.speaker;
+            break;
+        }
+        case CUE_TYPE.THOUGHT:
+        case CUE_TYPE.DIALOGUE: {
+            if (!cue.speaker) break;
+            const isFirstPerson = isFirstPersonSpeaker(cue.speaker);
+            const isOmni = isOmniscientPov(snap.pov);
+            const who = (isFirstPerson && snap.pov && !isOmni) ? snap.pov : cue.speaker;
+            const isPovActorLine = !isOmni && (isFirstPerson || (Boolean(snap.pov) && who.toLowerCase() === snap.pov.toLowerCase()));
+            const prev = snap.activeSprites[who];
+            if (isPovActorLine) {
+                if (prev && prev.visible !== false) {
+                    snap.activeSprites[who] = {
+                        ...prev,
+                        expression: cue.expression || prev.expression || 'neutral',
+                    };
+                }
+            } else {
+                const base = prev || {};
+                snap.activeSprites[who] = {
+                    expression: cue.expression || base.expression || 'neutral',
+                    position: cue.position || base.position || 'center',
+                    distance: cue.distance || base.distance || 'normal',
+                    frame: cue.frame || base.frame || 'bust',
+                    silhouette: cue.silhouette === true ? true : (cue.silhouette === false ? false : Boolean(base.silhouette)),
+                    visible: true,
+                    costume: base.costume || null,
+                };
+            }
             snap.lastSpeaker = cue.speaker;
             break;
         }
@@ -297,8 +369,14 @@ export function applySingleCueToSnapshot(snap, cue) {
     }
 }
 
-export function computeSnapshotFromCues(baseSnapshot, cues) {
+export function computeSnapshotFromCues(baseSnapshot, cues, { storyGraph = null, resolveVar = null } = {}) {
     const snap = createEmptySnapshot(baseSnapshot || {});
+    if (isStoryGraphActive(storyGraph) && !snap.storyNodeId && storyGraph.startNodeId) {
+        snap.storyNodeId = storyGraph.startNodeId;
+        if (!snap.visitedNodeIds.includes(storyGraph.startNodeId)) {
+            snap.visitedNodeIds.push(storyGraph.startNodeId);
+        }
+    }
     const autoResets = new Map();
     const trackAutoReset = (cue) => {
         const meta = getAutoResetMeta(cue);
@@ -318,30 +396,62 @@ export function computeSnapshotFromCues(baseSnapshot, cues) {
             if (entry.remaining <= 0) {
                 autoResets.delete(slotKey);
                 if (entry.resetCue) {
-                    applySingleCueToSnapshot(snap, entry.resetCue);
+                    applySingleCueToSnapshot(snap, entry.resetCue, { storyGraph });
                 }
             }
         }
     };
 
     let inBranchBlock = false;
+    let nodeTransitioned = false;
+    const applyCueSafe = (c) => {
+        if (!c) return;
+        if (c.type === CUE_TYPE.NODE) {
+            if (nodeTransitioned) return;
+            const prevId = snap.storyNodeId;
+            applySingleCueToSnapshot(snap, c, { storyGraph, resolveVar });
+            if (snap.storyNodeId && snap.storyNodeId !== prevId) {
+                nodeTransitioned = true;
+            }
+            return;
+        }
+        applySingleCueToSnapshot(snap, c, { storyGraph, resolveVar });
+    };
     for (const cue of cues || []) {
         if (cue?.type === CUE_TYPE.BRANCH) { inBranchBlock = true; continue; }
         if (cue?.type === CUE_TYPE.ENDBRANCH) { inBranchBlock = false; continue; }
         if (inBranchBlock) continue;
-        applySingleCueToSnapshot(snap, cue);
+        applyCueSafe(cue);
         trackAutoReset(cue);
         for (const ic of (cue?.inlineCues || [])) {
-            applySingleCueToSnapshot(snap, ic?.cue);
+            applyCueSafe(ic?.cue);
             trackAutoReset(ic?.cue);
         }
         if (cue?.blocking && cue.type !== CUE_TYPE.CHOICE) {
             tickAutoResets();
         }
     }
+    if (!nodeTransitioned && isStoryGraphActive(storyGraph) && Array.isArray(cues) && cues.length > 0) {
+        snap.storyNodeTurns = Math.max(0, Math.floor(Number(snap.storyNodeTurns) || 0)) + 1;
+        if (resolveVar) {
+            const autoEdge = findAutoTriggerEdge(storyGraph, snap.storyNodeId || storyGraph.startNodeId, {
+                resolveVar,
+                turns: snap.storyNodeTurns,
+            });
+            if (autoEdge && autoEdge.to && autoEdge.to !== snap.storyNodeId) {
+                const visited = new Set(Array.isArray(snap.visitedNodeIds) ? snap.visitedNodeIds : []);
+                if (snap.storyNodeId) visited.add(snap.storyNodeId);
+                visited.add(autoEdge.to);
+                snap.storyNodeId = autoEdge.to;
+                snap.storyNodeTurns = 0;
+                snap.visitedNodeIds = [...visited];
+                nodeTransitioned = true;
+            }
+        }
+    }
     for (const entry of autoResets.values()) {
         if (entry.resetCue) {
-            applySingleCueToSnapshot(snap, entry.resetCue);
+            applySingleCueToSnapshot(snap, entry.resetCue, { storyGraph });
         }
     }
     autoResets.clear();
@@ -349,11 +459,24 @@ export function computeSnapshotFromCues(baseSnapshot, cues) {
     return snap;
 }
 
+const STAGE_SNAPSHOT_KEYS = [
+    'bg', 'bgm', 'bgmFilter', 'bgmVol', 'amb', 'sfxLoop',
+    'activeCg', 'cgMotion', 'portrait', 'pov', 'camera',
+    'filter', 'weather', 'activeSprites', 'lastSpeaker', 'updatedAt',
+];
+
+export function isFullStageSnapshot(raw) {
+    if (!raw || typeof raw !== 'object') return false;
+    if (raw._partial === true) return false;
+    return STAGE_SNAPSHOT_KEYS.some((k) => Object.prototype.hasOwnProperty.call(raw, k));
+}
+
 export function readMessageSnapshot(chat, messageIndex) {
     if (!Array.isArray(chat) || messageIndex < 0 || messageIndex >= chat.length) return null;
     const msg = chat[messageIndex];
-    if (!msg?.extra?.[SNAPSHOT_KEY]) return null;
-    return createEmptySnapshot(msg.extra[SNAPSHOT_KEY]);
+    const raw = msg?.extra?.[SNAPSHOT_KEY];
+    if (!isFullStageSnapshot(raw)) return null;
+    return createEmptySnapshot(raw);
 }
 
 export function findNearestSnapshot(chat, upToIndex) {
@@ -396,8 +519,8 @@ export const DEFAULT_STAGE_STATE_TEMPLATE = [
     '</当前舞台状态>',
 ].join('\n');
 
-export function formatSparseStageState(snapshot, { knownCharacters = [], activeDirectives = null, resolveActorName = null, chatMetadata = null, varStateBlock = '', omitInlineVars = false } = {}) {
-    const vars = buildStageStateVariables(snapshot, knownCharacters, resolveActorName);
+export function formatSparseStageState(snapshot, { knownCharacters = [], activeDirectives = null, resolveActorName = null, chatMetadata = null, extraHint = '', strictKnownCharacters = false } = {}) {
+    const vars = buildStageStateVariables(snapshot, knownCharacters, resolveActorName, { strictKnownCharacters });
     const dirOn = (key) => !activeDirectives || activeDirectives[key] !== false;
     const lines = ['<当前舞台状态>'];
 
@@ -422,16 +545,15 @@ export function formatSparseStageState(snapshot, { knownCharacters = [], activeD
 
     if (vars.on_stage !== '无') lines.push(`在场角色: ${vars.on_stage}`);
     if (vars.off_stage !== '无') lines.push(`未出场角色: ${vars.off_stage}`);
-
-    const extras = [];
-    if (snapshot?.selectedChoice) extras.push(`上轮选择: ${snapshot.selectedChoice}`);
-    if (!omitInlineVars && !varStateBlock) {
-        const varEntries = Object.entries(snapshot?.vars || {});
-        if (varEntries.length > 0) {
-            extras.push(`引擎变量: ${varEntries.map(([k, v]) => `${k}=${v}`).join(', ')}`);
+    if (dirOn('pov') && snapshot?.pov) {
+        if (isOmniscientPov(snapshot.pov)) {
+            lines.push('当前视角: 上帝视角（全知第三人称，所有角色含主角均可 @show 同台演出；心声请用 @thought(角色名, ...) 显式指定说话人，未指定则默认承接上一位说话人）');
+        } else {
+            lines.push(`当前视角(我): ${snapshot.pov}`);
         }
     }
-    if (extras.length > 0) lines.push(extras.join(' | '));
+
+    if (snapshot?.selectedChoice) lines.push(`上轮选择: ${snapshot.selectedChoice}`);
 
     const anchorsLine = formatAnchorsSummary(chatMetadata);
     if (anchorsLine) lines.push(anchorsLine);
@@ -441,13 +563,13 @@ export function formatSparseStageState(snapshot, { knownCharacters = [], activeD
     }
     lines.push('状态跨回合自动保持。没换场景、状态或没换人时不要重复输出对应指令。');
     lines.push('</当前舞台状态>');
-    if (varStateBlock && String(varStateBlock).trim()) {
-        lines.push(String(varStateBlock).trim());
+    if (extraHint && String(extraHint).trim()) {
+        lines.push(String(extraHint).trim());
     }
     return lines.join('\n');
 }
 
-export function resolveLatestSnapshot(chat, upToIndex, parseCuesFn = null) {
+export function resolveLatestSnapshot(chat, upToIndex, parseCuesFn = null, { storyGraph = null } = {}) {
     if (!Array.isArray(chat) || chat.length === 0) return createEmptySnapshot();
     const endIdx = Math.min(upToIndex, chat.length - 1);
     let anchorIdx = -1;
@@ -469,9 +591,14 @@ export function resolveLatestSnapshot(chat, upToIndex, parseCuesFn = null) {
             try {
                 const cues = parseCuesFn(msg.mes);
                 if (Array.isArray(cues) && cues.length > 0) {
-                    snap = computeSnapshotFromCues(snap, cues);
+                    snap = computeSnapshotFromCues(snap, cues, { storyGraph });
                 }
             } catch { /* ignore */ }
+            const rawMeta = msg.extra?.[SNAPSHOT_KEY];
+            if (rawMeta && typeof rawMeta === 'object') {
+                if (rawMeta.selectedChoice && !snap.selectedChoice) snap.selectedChoice = rawMeta.selectedChoice;
+                if (rawMeta.ending && !snap.ending) snap.ending = { ...rawMeta.ending };
+            }
         }
     }
     return snap;
@@ -499,7 +626,7 @@ function isActorMatched(targetRaw, targetNorm, keySet, normList) {
     return false;
 }
 
-export function buildStageStateVariables(snapshot, knownCharacters = [], resolveActorName = null, varStateBlock = '') {
+export function buildStageStateVariables(snapshot, knownCharacters = [], resolveActorName = null, { strictKnownCharacters = false } = {}) {
     const snap = snapshot || createEmptySnapshot();
     const bg = snap.bg?.tag || '未设置';
     const bgm = snap.bgm || '无';
@@ -562,8 +689,34 @@ export function buildStageStateVariables(snapshot, knownCharacters = [], resolve
         }
     };
 
+    const knownList = Array.isArray(knownCharacters)
+        ? knownCharacters.map(ch => String(ch || '').trim()).filter(Boolean)
+        : [];
+    const filterByKnown = Boolean(strictKnownCharacters) || knownList.length > 0;
+    const knownKeys = new Set();
+    const knownNorms = [];
+    for (const ch of knownList) {
+        addKeyVariants(knownKeys, knownNorms, ch);
+    }
+    const isAllowedActor = (rawName) => {
+        if (!filterByKnown) return true;
+        const rk = String(rawName || '').trim().toLowerCase();
+        const nk = normalizeActorKey(rawName);
+        if (isActorMatched(rk, nk, knownKeys, knownNorms)) return true;
+        if (typeof resolveActorName === 'function') {
+            const resolved = String(resolveActorName(rawName) || '').trim();
+            if (resolved) {
+                const rrk = resolved.toLowerCase();
+                const rnk = normalizeActorKey(resolved);
+                if (isActorMatched(rrk, rnk, knownKeys, knownNorms)) return true;
+            }
+        }
+        return false;
+    };
+
     for (const [name, s] of activeEntries) {
         if (s?.visible === false) continue;
+        if (!isAllowedActor(name)) continue;
         addKeyVariants(onStageKeys, onStageNorms, name);
         const distPart = s.distance && s.distance !== 'normal' ? `:${s.distance}` : '';
         const framePart = s.frame && s.frame !== 'bust' ? `:${s.frame}` : '';
@@ -577,6 +730,7 @@ export function buildStageStateVariables(snapshot, knownCharacters = [], resolve
     const offStageList = [];
     for (const [name, s] of activeEntries) {
         if (s?.visible === false) {
+            if (!isAllowedActor(name)) continue;
             const rawKey = name.trim().toLowerCase();
             const normKey = normalizeActorKey(name);
             if (!isActorMatched(rawKey, normKey, onStageKeys, onStageNorms) && !isActorMatched(rawKey, normKey, offStageKeys, offStageNorms)) {
@@ -612,24 +766,37 @@ export function buildStageStateVariables(snapshot, knownCharacters = [], resolve
         eyelid,
         on_stage: onStageList.length ? onStageList.join(', ') : '无',
         off_stage: offStageList.length ? offStageList.join(', ') : '无',
+        pov: isOmniscientPov(snap.pov) ? '上帝视角' : (snap.pov || '默认(玩家)'),
         last_speaker: snap.lastSpeaker || '无',
-        vars: String(varStateBlock || '').trim(),
     };
 }
 
-export function formatSnapshotSummary(snapshot, { knownCharacters = [], template = '', resolveActorName = null, activeDirectives = null, chatMetadata = null, varStateBlock = '', omitInlineVars = false } = {}) {
+export function formatSnapshotSummary(snapshot, { knownCharacters = [], template = '', resolveActorName = null, activeDirectives = null, chatMetadata = null, extraHint = '', extraVars = null, strictKnownCharacters = false } = {}) {
     if (!template || !template.trim()) {
-        return formatSparseStageState(snapshot, { knownCharacters, activeDirectives, resolveActorName, chatMetadata, varStateBlock, omitInlineVars });
+        return formatSparseStageState(snapshot, { knownCharacters, activeDirectives, resolveActorName, chatMetadata, extraHint, strictKnownCharacters });
     }
-    const vars = buildStageStateVariables(snapshot, knownCharacters, resolveActorName, varStateBlock);
+    const vars = buildStageStateVariables(snapshot, knownCharacters, resolveActorName, { strictKnownCharacters });
+    const mergedVars = (extraVars && typeof extraVars === 'object') ? { ...vars, ...extraVars } : vars;
     let out = template;
-    const hasVarsMacro = /\{\{vars\}\}/.test(out);
-    for (const [key, val] of Object.entries(vars)) {
-        out = out.split(`{{${key}}}`).join(val);
+    if (extraVars && typeof extraVars === 'object') {
+        const emptyTokens = new Set(
+            Object.entries(extraVars)
+                .filter(([, val]) => !val)
+                .map(([key]) => `{{${key}}}`),
+        );
+        if (emptyTokens.size > 0) {
+            out = out
+                .split('\n')
+                .filter(line => !emptyTokens.has(line.trim()))
+                .join('\n');
+        }
     }
-    out = out.trim();
-    if (!hasVarsMacro && varStateBlock && String(varStateBlock).trim()) {
-        out = `${out}\n${String(varStateBlock).trim()}`;
+    for (const [key, val] of Object.entries(mergedVars)) {
+        out = out.split(`{{${key}}}`).join(val == null ? '' : String(val));
+    }
+    out = out.replace(/\n{3,}/g, '\n\n').trim();
+    if (extraHint && String(extraHint).trim()) {
+        out = `${out}\n${String(extraHint).trim()}`;
     }
     return out;
 }

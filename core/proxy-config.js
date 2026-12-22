@@ -1,4 +1,4 @@
-export const DEFAULT_PROXY_BASE = '/api/plugins/stge-proxy';
+const DEFAULT_PROXY_BASE = '/api/plugins/stge-proxy';
 
 let _customBase = '';
 

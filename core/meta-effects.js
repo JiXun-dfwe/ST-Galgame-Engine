@@ -12,14 +12,7 @@ const EYE_CURSOR_SVG = encodeURIComponent(
     + '</svg>'
 );
 
-function escapeHtmlSafe(str) {
-    return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
+import { escapeHtml as escapeHtmlSafe } from './utils.js';
 
 function getTimeBucketLabel(date = new Date()) {
     const h = date.getHours();
@@ -334,7 +327,7 @@ export function createMetaBehaviorTracker() {
     };
 }
 
-export function applyBacklogGlitchToElement(containerEl, glitchState) {
+function applyBacklogGlitchToElement(containerEl, glitchState) {
     if (!containerEl) return;
     containerEl.classList.remove('stge-meta-backlog-redact', 'stge-meta-backlog-strike', 'stge-meta-backlog-corrupt');
     containerEl.querySelectorAll('.stge-meta-backlog-whisper').forEach(el => el.remove());
@@ -372,7 +365,7 @@ export function applyBacklogGlitchToElement(containerEl, glitchState) {
     }
 }
 
-export function applyChoiceTamper(overlayEl, options = [], tamper = null, onAutoPick = null) {
+function applyChoiceTamper(overlayEl, options = [], tamper = null, onAutoPick = null) {
     if (!overlayEl || !tamper || !tamper.mode || tamper.mode === 'off') return () => {};
     const mode = String(tamper.mode).toLowerCase();
     const buttons = Array.from(overlayEl.querySelectorAll('.stge-choice-btn'));
@@ -680,7 +673,7 @@ export function createMetaEffectsController({ getSettings = () => ({}), getCusto
                 const vh = Math.max(1, window.innerHeight || 1);
                 const gx = (((e.clientX / vw) - 0.5) * 20).toFixed(2);
                 const gy = (((e.clientY / vh) - 0.5) * 12).toFixed(2);
-                d.querySelectorAll('#expression-holder, .prome-actor-motion').forEach((el) => {
+                d.querySelectorAll('.stge-actor-motion, #expression-holder').forEach((el) => {
                     el.classList.add('stge-meta-gaze');
                     el.style.setProperty('--stge-gaze-x', `${gx}px`);
                     el.style.setProperty('--stge-gaze-y', `${gy}px`);

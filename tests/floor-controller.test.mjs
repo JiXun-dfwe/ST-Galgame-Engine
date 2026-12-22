@@ -113,4 +113,118 @@ Alice: "第二句"
         controller.advance(false);
         assert.equal(events.some(e => e.kind === 'cue' && e.cue.type === 'cinema' && e.cue.enabled === false), true);
     });
+
+    it('emits exact branchKeys for partial @branch choices and supports per-branch @endbranch', () => {
+        const script = [
+            '<vn_script>',
+            '@choice(A: 选A, B: 选B, C: 直接发消息)',
+            '@branch(A)',
+            'Alice: "走了A"',
+            '@endbranch',
+            '@branch(B)',
+            'Alice: "走了B"',
+            '@endbranch',
+            'Alice: "公共结尾"',
+            '</vn_script>',
+        ].join('\n');
+        const { cues } = parseScriptWithErrors(script);
+        const { controller, events } = createClockHarness(60);
+        controller.setCues(cues);
+        controller.advance(false);
+
+        const choiceEvt = events.find(e => e.kind === 'cue' && e.cue.type === 'choice');
+        assert.ok(choiceEvt);
+        assert.equal(choiceEvt.cue.hasBranch, true);
+        assert.deepEqual(choiceEvt.cue.branchKeys, ['a', 'b']);
+
+        controller.resolveChoice('B', '选B');
+        controller._finishTypewriter();
+        const spoken = events.filter(e => e.kind === 'cue' && e.cue.type === 'dialogue').map(e => e.cue.text);
+        assert.deepEqual(spoken, ['走了B']);
+    });
+
+    it('keeps bare parenthesized thought unattributed to previous speaker and renders without outer parentheses', () => {
+        const script = [
+            '<vn_script>',
+            'Alice(微笑): "今天天气真好。"',
+            '（她看起来心情不错……）',
+            '</vn_script>',
+        ].join('\n');
+        const { cues } = parseScriptWithErrors(script);
+        assert.equal(cues[0].type, 'dialogue');
+        assert.equal(cues[0].speaker, 'Alice');
+        assert.equal(cues[1].type, 'thought');
+        assert.equal(cues[1].speaker, '');
+        assert.equal(cues[1].text, '她看起来心情不错……');
+
+        const { controller, getText } = createClockHarness(60);
+        controller.setCues(cues);
+        controller.advance(false);
+        controller._finishTypewriter();
+        assert.equal(getText(), '「今天天气真好。」');
+
+        controller.advance(false);
+        controller._finishTypewriter();
+        assert.equal(getText(), '她看起来心情不错……');
+    });
+
+    it('notifies onFloorEndStateChange only when final blocking line finishes and clears on @choice', () => {
+        const states = [];
+        const controller = new FloorController({
+            requestFrame: () => 1,
+            cancelFrame: () => {},
+            getTypewriterSpeed: () => 60,
+            isPunctuationPauseEnabled: () => false,
+            setText: () => {},
+            onCue: () => {},
+            onFloorEndStateChange: (isEnd) => states.push(Boolean(isEnd)),
+        });
+        const { cues } = parseScriptWithErrors('<vn_script>\nAlice: "第一句"\nAlice: "第二句"\n</vn_script>');
+        controller.setCues(cues);
+
+        controller.advance(false);
+        assert.equal(states.at(-1), false);
+        controller._finishTypewriter();
+        assert.equal(states.at(-1), false);
+
+        controller.advance(false);
+        assert.equal(states.at(-1), false);
+        controller._finishTypewriter();
+        assert.equal(states.at(-1), true);
+
+        const withChoice = parseScriptWithErrors('<vn_script>\nAlice: "要选哪个？"\n@choice(选A, 选B)\n</vn_script>').cues;
+        controller.setCues(withChoice);
+        controller.advance(false);
+        controller._finishTypewriter();
+        assert.equal(states.at(-1), false);
+        controller.advance(false);
+        assert.equal(states.at(-1), false);
+    });
+
+    it('calls onReachStart when goPrev is invoked on the first blocking line and jumpToLastBlocking skips branch internals', () => {
+        let reachStartCalls = 0;
+        let currentText = '';
+        const controller = new FloorController({
+            setText: (t) => { currentText = t; },
+            onReachStart: () => { reachStartCalls++; return true; },
+            requestFrame: () => 1,
+            cancelFrame: () => {},
+        });
+        const cues = parseScriptWithErrors('<vn_script>\n第一句。\n第二句。\n@choice(A: 去走廊, B: 留教室)\n@branch(A)\n走廊分支台词。\n@endbranch\n</vn_script>').cues;
+        controller.setCues(cues);
+
+        controller.advance(false);
+        controller._finishTypewriter();
+        assert.equal(currentText, '第一句。');
+        controller.goPrev();
+        assert.equal(reachStartCalls, 1);
+
+        const jumped = controller.jumpToLastBlocking();
+        assert.equal(jumped, true);
+        assert.equal(controller.cues[controller.cueIdx]?.type, 'choice');
+
+        controller.goPrev();
+        assert.equal(controller.awaitingChoice, false);
+        assert.equal(controller.cues[controller.cueIdx]?.text, '第二句。');
+    });
 });

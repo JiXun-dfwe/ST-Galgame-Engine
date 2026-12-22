@@ -85,7 +85,13 @@ async function generateOpenAi({ refImages, prompt, aspectRatio, cfg, signal }) {
     const size = cfg.size || aspectToDimensions(aspectRatio).openaiSize;
     const model = cfg.model || 'gpt-image-1';
 
-    let res;
+    const endpoint = refImages.length > 0 ? '/images/edits' : '/images/generations';
+    const hasV1 = /\/v1$/i.test(baseUrl);
+    const candidateUrls = hasV1
+        ? [`${baseUrl}${endpoint}`]
+        : [`${baseUrl}${endpoint}`, `${baseUrl}/v1${endpoint}`];
+
+    let reqBody;
     if (refImages.length > 0) {
         const form = new FormData();
         form.append('model', model);
@@ -98,19 +104,20 @@ async function generateOpenAi({ refImages, prompt, aspectRatio, cfg, signal }) {
             const loaded = await toBlobAndBase64(refImages[i]);
             form.append(refImages.length > 1 ? 'image[]' : 'image', loaded.blob, `ref_${i}.png`);
         }
-        res = await fetch(`${baseUrl}/images/edits`, { method: 'POST', headers, body: form, signal });
+        reqBody = form;
     } else {
         headers['Content-Type'] = 'application/json';
         const genBody = { model, prompt, size };
         if (!/^gpt-image-/i.test(model)) {
             genBody.response_format = 'b64_json';
         }
-        res = await fetch(`${baseUrl}/images/generations`, {
-            method: 'POST',
-            headers,
-            signal,
-            body: JSON.stringify(genBody),
-        });
+        reqBody = JSON.stringify(genBody);
+    }
+
+    let res;
+    for (let i = 0; i < candidateUrls.length; i++) {
+        res = await fetch(candidateUrls[i], { method: 'POST', headers, body: reqBody, signal });
+        if (res.status !== 404 || i === candidateUrls.length - 1) break;
     }
 
     if (!res.ok) {

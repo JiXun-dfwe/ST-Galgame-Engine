@@ -17,6 +17,11 @@ export function createAudioEditor({
         audioScopeKey: 'global',
         audioRows: { bgm: [], amb: [], sfx: [] },
         activeAudioChannel: 'bgm',
+        localFavorites: [],
+        localFavsLoaded: false,
+        localLibChannel: '',
+        searchTargetChannel: 'bgm',
+        lastBindChannel: 'bgm',
     };
     let audioAutoSaveTimer = null;
     let saveAudioResourcesNow = () => {};
@@ -24,6 +29,172 @@ export function createAudioEditor({
     let syncHintInternal = () => {};
     const { stopPreview, playPreview, syncPreviewBtn, getPreviewUrl } = audioPreview;
     const { getAvailableScopes, populateScopeSelect, openImportScopeModal } = scopeHelper;
+
+    function formatAudioBytes(bytes) {
+        const n = Number(bytes || 0);
+        if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+        if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+        return `${n} B`;
+    }
+
+    function getAudioBindingsForFavorite(provider, id) {
+        const provRe = provider === 'netease' ? 'netease' : '(?:sfx|freesound)';
+        const re = new RegExp(`(?:\\/api\\/plugins\\/(?:stge-proxy\\/audio|audio-proxy)|\\/audio)\\/${provRe}\\/favorite\\/${id}(?:$|[/?#])`, 'i');
+        const bindings = [];
+        for (const ch of ['bgm', 'amb', 'sfx']) {
+            for (const r of (state.audioRows[ch] || [])) {
+                const u = String(r.url || '').trim();
+                if (u && re.test(u)) {
+                    bindings.push(`${ch.toUpperCase()}:${String(r.tag || '').trim() || '未命名'}`);
+                }
+            }
+        }
+        return bindings;
+    }
+
+    async function refreshLocalAudioLibrary(modal, { toast = false } = {}) {
+        const listEl = modal?.querySelector('#stge-wb-audio-lib-list');
+        if (listEl && !state.localFavsLoaded) {
+            listEl.innerHTML = '<div class="stge-empty">正在读取本地收藏音频...</div>';
+        }
+        try {
+            const base = getProxyBase('audio');
+            const res = await fetch(`${base}/favorites`, { cache: 'no-cache' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            state.localFavorites = Array.isArray(data?.items) ? data.items : [];
+            state.localFavsLoaded = true;
+            renderLocalAudioLibrary(modal);
+            if (toast) window.toastr?.info(`已刷新本地收藏音频（${state.localFavorites.length} 条）`, 'ST Galgame Engine');
+        } catch (err) {
+            if (listEl) {
+                listEl.innerHTML = `<div class="stge-empty">读取本地收藏失败（请确认 stge-proxy 已重启）：${escapeHtml(err?.message || '')}</div>`;
+            }
+        }
+    }
+
+    async function openBindChannelDialog(defaultCh, defaultTag) {
+        const ch0 = (defaultCh === 'amb' || defaultCh === 'sfx') ? defaultCh : 'bgm';
+        const tag0 = String(defaultTag || '').trim();
+        if (typeof Popup !== 'function') {
+            const rawTag = window.prompt(`绑定到 ${ch0.toUpperCase()} 的标签：`, tag0);
+            const cleanTag = String(rawTag || '').trim();
+            return cleanTag ? { channel: ch0, tag: cleanTag } : null;
+        }
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;text-align:left;min-width:260px;';
+        wrap.innerHTML = `
+            <div style="font-size:13px;font-weight:600;">绑定「${escapeHtml(tag0)}」到音轨标签池</div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+                <label style="font-size:12px;opacity:0.85;">目标音轨</label>
+                <div style="display:flex;gap:12px;align-items:center;">
+                    ${['bgm', 'amb', 'sfx'].map((c) => `<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:12px;"><input type="radio" name="stge-bind-ch" value="${c}" ${c === ch0 ? 'checked' : ''} /> ${c.toUpperCase()}</label>`).join('')}
+                </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+                <label style="font-size:12px;opacity:0.85;">标签名</label>
+                <input type="text" class="text_pole stge-bind-tag-input" value="${escapeHtml(tag0)}" placeholder="输入标签名" />
+            </div>
+        `;
+        const popup = new Popup(wrap, 2, '', { okButton: '绑定', cancelButton: '取消' });
+        const res = await popup.show();
+        if (!res) return null;
+        const checked = wrap.querySelector('input[name="stge-bind-ch"]:checked');
+        const targetCh = (checked?.value === 'amb' || checked?.value === 'sfx') ? checked.value : 'bgm';
+        const cleanTag = String(wrap.querySelector('.stge-bind-tag-input')?.value || '').trim();
+        return cleanTag ? { channel: targetCh, tag: cleanTag } : null;
+    }
+
+    function renderLocalAudioLibrary(modal) {
+        const listEl = modal?.querySelector('#stge-wb-audio-lib-list');
+        if (!listEl) return;
+        const items = Array.isArray(state.localFavorites) ? state.localFavorites : [];
+        const pf = String(modal.querySelector('#stge-wb-audio-lib-provider')?.value || '').trim();
+        const q = String(modal.querySelector('#stge-wb-audio-lib-search')?.value || '').trim().toLowerCase();
+        const unboundOnly = Boolean(modal.querySelector('#stge-wb-audio-lib-unbound-only')?.checked);
+
+        const libCh = String(state.localLibChannel || '').trim().toLowerCase();
+        const enriched = items.map((it) => ({ ...it, bindings: getAudioBindingsForFavorite(it.provider, it.id) }));
+        const filtered = enriched.filter((it) => {
+            if (libCh && !it.bindings.some((b) => b.toLowerCase().startsWith(`${libCh}:`))) return false;
+            if (pf && it.provider !== pf) return false;
+            if (unboundOnly && it.bindings.length > 0) return false;
+            if (!q) return true;
+            return String(it.name || '').toLowerCase().includes(q)
+                || String(it.artist || '').toLowerCase().includes(q)
+                || String(it.id || '').includes(q)
+                || String(it.filename || '').toLowerCase().includes(q)
+                || it.bindings.some((b) => b.toLowerCase().includes(q));
+        });
+
+        const countEl = modal.querySelector('#stge-wb-audio-lib-count');
+        if (countEl) countEl.textContent = `(${filtered.length}/${items.length})`;
+        if (!filtered.length) {
+            listEl.innerHTML = items.length
+                ? '<div class="stge-empty">没有匹配筛选条件的本地收藏音频</div>'
+                : '<div class="stge-empty">暂无本地收藏音频</div>';
+            return;
+        }
+        const base = getProxyBase('audio');
+        listEl.innerHTML = '';
+        for (const it of filtered) {
+            const isBound = it.bindings.length > 0;
+            const playUrl = `${base}/${it.provider}/favorite/${it.id}`;
+            const row = document.createElement('div');
+            row.className = 'stge-audio-lib-row';
+            const badgeText = isBound ? `已绑定：${it.bindings.join(' / ')}` : '未绑定';
+            row.innerHTML = `
+                <div class="stge-audio-lib-meta">
+                    <span class="stge-audio-lib-title" title="${escapeHtml(it.filename || it.name)}">${escapeHtml(it.name || it.id)}</span>
+                    ${it.artist ? `<span class="stge-audio-lib-sub">${escapeHtml(it.artist)}</span>` : ''}
+                    <span class="stge-audio-lib-sub">#${escapeHtml(it.id)} · ${formatAudioBytes(it.size)}</span>
+                    <span class="stge-local-bind-badge ${isBound ? 'is-bound' : 'is-unbound'}" title="${escapeHtml(badgeText)}">${escapeHtml(badgeText)}</span>
+                </div>
+                <div class="stge-audio-lib-actions">
+                    <button type="button" class="menu_button" data-op="play" title="试听"></button>
+                    <button type="button" class="menu_button" data-op="bind" title="选择目标音轨并绑定标签">绑定</button>
+                    <button type="button" class="menu_button" data-op="delete" title="永久删除本地收藏文件"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            `;
+            const playBtn = row.querySelector('[data-op="play"]');
+            syncPreviewBtn(playUrl, playBtn);
+            playBtn?.addEventListener('click', () => playPreview(playUrl, playBtn));
+            row.querySelector('[data-op="bind"]')?.addEventListener('click', async () => {
+                const defaultCh = (state.localLibChannel === 'bgm' || state.localLibChannel === 'amb' || state.localLibChannel === 'sfx')
+                    ? state.localLibChannel
+                    : (state.lastBindChannel || 'bgm');
+                const defaultTag = String(it.name || it.id).trim();
+                const picked = await openBindChannelDialog(defaultCh, defaultTag);
+                if (!picked) return;
+                const { channel: targetCh, tag: cleanTag } = picked;
+                state.lastBindChannel = targetCh;
+                state.audioRows[targetCh] = state.audioRows[targetCh] || [];
+                if (!state.audioRows[targetCh].some((r) => r.tag === cleanTag && r.url === playUrl)) {
+                    state.audioRows[targetCh].push({ tag: cleanTag, url: playUrl });
+                    saveAudioTitleMeta?.(playUrl, { name: it.name, artist: it.artist });
+                    if (state.activeAudioChannel === targetCh) renderAudioList(modal);
+                    saveAudioResourcesNow();
+                }
+                renderLocalAudioLibrary(modal);
+                window.toastr?.success(`已绑定 [${cleanTag}] 到 ${targetCh.toUpperCase()}`, 'ST Galgame Engine');
+            });
+            row.querySelector('[data-op="delete"]')?.addEventListener('click', async () => {
+                const ok = Popup?.show?.confirm
+                    ? await Popup.show.confirm('删除本地收藏', `确定永久删除本地收藏音频「${it.name || it.id}」吗？${isBound ? '\n（注意：当前作用域已有音轨池引用它）' : ''}`)
+                    : window.confirm(`确定永久删除本地收藏音频「${it.name || it.id}」吗？`);
+                if (!ok) return;
+                try {
+                    const res = await fetch(`${base}/${it.provider}/favorite/${it.id}`, { method: 'DELETE', headers: getRequestHeaders() });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    await refreshLocalAudioLibrary(modal);
+                    window.toastr?.success(`已删除本地收藏：${it.name || it.id}`, 'ST Galgame Engine');
+                } catch (err) {
+                    window.toastr?.error(err?.message || '删除收藏失败', 'ST Galgame Engine');
+                }
+            });
+            listEl.appendChild(row);
+        }
+    }
 
     function renderAudioList(modal) {
         const list = modal.querySelector('#stge-wb-audio-list');
@@ -161,7 +332,7 @@ export function createAudioEditor({
             const ch = state.activeAudioChannel || 'bgm';
             const s = getSettings();
             const perMode = s.audioSourceModes?.[ch] || ((ch === 'bgm' || ch === 'amb') ? (s.audioSourceMode || 'pool') : 'pool');
-            if (audioModeLbl) audioModeLbl.textContent = `当前音轨 (${ch.toUpperCase()}) 音源模式`;
+            if (audioModeLbl) audioModeLbl.textContent = `${ch.toUpperCase()} 音源`;
             if (audioModeSel) audioModeSel.value = (perMode === 'netease' || perMode === 'freesound') ? perMode : 'pool';
         };
         if (audioModeSel) {
@@ -192,19 +363,7 @@ export function createAudioEditor({
             if (!sfxFilterRow) return;
             sfxFilterRow.style.display = searchProviderSel?.value === 'freesound' ? 'flex' : 'none';
         };
-        const syncSearchTargetBadge = () => {
-            const badge = modal.querySelector('#stge-wb-audio-search-target');
-            if (!badge) return;
-            const ch = (state.activeAudioChannel || 'bgm').toUpperCase();
-            badge.textContent = `目标：${ch}`;
-        };
-        const syncSearchProvider = () => {
-            syncSearchTargetBadge();
-            if (!searchProviderSel) return;
-            searchProviderSel.value = (state.activeAudioChannel || 'bgm') === 'sfx' ? 'freesound' : 'netease';
-            syncSfxFilterVisibility();
-        };
-        syncSearchProvider();
+        syncSfxFilterVisibility();
         searchProviderSel?.addEventListener('change', syncSfxFilterVisibility);
         const persistAudioPoolsNow = () => {
             const s = getSettings();
@@ -290,20 +449,27 @@ export function createAudioEditor({
                     syncPreviewBtn(resolvedStreamUrl, playBtn);
                     playBtn.addEventListener('click', () => playPreview(resolvedStreamUrl, playBtn));
                     const favBtn = document.createElement('button');
-                    favBtn.className = 'menu_button'; favBtn.title = '永久收藏到本地并添加到当前音轨标签池';
-                    favBtn.innerHTML = '<i class="fa-solid fa-star"></i>';
+                    favBtn.type = 'button';
+                    favBtn.className = 'menu_button'; favBtn.title = '收藏到本地并选择目标音轨绑定';
+                    favBtn.innerHTML = '绑定';
                     favBtn.addEventListener('click', async () => {
+                        const defaultCh = provider === 'freesound' ? 'sfx' : (state.searchTargetChannel || state.lastBindChannel || 'bgm');
+                        const defaultTag = (searchTagInput?.value || '').trim() || (searchTagInput?.dataset?.stgeDefaultTag || '').trim() || q || item.name || item.id;
+                        const picked = await openBindChannelDialog(defaultCh, defaultTag);
+                        if (!picked) return;
+                        const { channel: ch, tag: targetTag } = picked;
                         favBtn.disabled = true;
                         try {
                             const favResp = await fetch(`${apiBase}/favorite`, { method: 'POST', headers: getRequestHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ id: item.id, previewUrl: item.previewUrl || '', ext: item.ext || 'mp3', name: item.name || '', artist: item.artist || item.username || '' }) });
                             const favData = await favResp.json().catch(() => null);
                             if (!favResp.ok || !favData?.ok || !favData.favoriteUrl) throw new Error(favData?.error || '收藏失败');
-                            const ch = state.activeAudioChannel || 'bgm';
-                            const targetTag = (searchTagInput?.value || '').trim() || (searchTagInput?.dataset?.stgeDefaultTag || '').trim() || q || item.name || item.id;
+                            state.lastBindChannel = ch;
                             saveAudioTitleMeta({ urls: [resolvedStreamUrl, favData.favoriteUrl], meta: { provider, id: String(item.id || ''), name: item.name || '', artist: item.artist || '' } });
                             state.audioRows[ch] = state.audioRows[ch] || [];
                             if (!state.audioRows[ch].some(r => r.tag === targetTag && r.url === favData.favoriteUrl)) state.audioRows[ch].push({ tag: targetTag, url: favData.favoriteUrl });
-                            renderAudioList(modal); persistAudioPoolsNow();
+                            if (state.activeAudioChannel === ch) renderAudioList(modal);
+                            persistAudioPoolsNow();
+                            if (state.localFavsLoaded) refreshLocalAudioLibrary(modal);
                             modal.dispatchEvent(new CustomEvent('stge:audio-pool-changed', { detail: { channel: ch } }));
                             favBtn.innerHTML = '<i class="fa-solid fa-check"></i>';
                             window.toastr?.success(`已永久收藏并绑定到 ${ch.toUpperCase()} [${targetTag}]`, 'ST Galgame Engine');
@@ -340,19 +506,19 @@ export function createAudioEditor({
                             dlBtn.innerHTML = '<i class="fa-solid fa-download"></i>';
                         }
                     });
-                    const activeCh = state.activeAudioChannel || 'bgm';
-                    if (activeCh === 'bgm' || activeCh === 'amb') {
+                    const targetCh = (state.searchTargetChannel === 'amb' || state.searchTargetChannel === 'sfx') ? state.searchTargetChannel : 'bgm';
+                    if (targetCh === 'bgm' || targetCh === 'amb') {
                         const applyBtn = document.createElement('button');
                         applyBtn.type = 'button';
                         applyBtn.className = 'menu_button';
-                        applyBtn.title = activeCh === 'amb' ? '直接应用为当前环境音' : '直接应用为当前背景音乐';
+                        applyBtn.title = targetCh === 'amb' ? '直接应用为当前环境音' : '直接应用为当前背景音乐';
                         applyBtn.innerHTML = '<i class="fa-solid fa-headphones"></i>';
                         applyBtn.addEventListener('click', () => {
                             stopPreview();
                             const meta = { provider, id: String(item.id || ''), name: item.name || q, artist: item.artist || '', duration: Number(item.duration || (item.durationMs ? item.durationMs / 1000 : 0)), ext: item.ext || 'mp3', previewUrl: item.previewUrl || '', streamUrl: resolvedStreamUrl };
                             saveAudioTitleMeta({ url: resolvedStreamUrl, meta });
                             const bindTag = (searchTagInput?.value || '').trim() || (searchTagInput?.dataset?.stgeDefaultTag || '').trim() || q;
-                            onApplyCurrentAudio?.(modal, activeCh, resolvedStreamUrl, { tagOverride: bindTag, meta });
+                            onApplyCurrentAudio?.(modal, targetCh, resolvedStreamUrl, { tagOverride: bindTag, meta });
                         });
                         btnWrap.append(playBtn, applyBtn, favBtn, dlBtn);
                     } else {
@@ -386,12 +552,18 @@ export function createAudioEditor({
             const nextCh = (ch === 'amb' || ch === 'sfx') ? ch : 'bgm';
             state.activeAudioChannel = nextCh;
             modal.querySelectorAll('#stge-wb-audio-tabs .stge-subtab').forEach(b => b.classList.toggle('is-active', (b.dataset.channel || 'bgm') === nextCh));
-            syncAudioModeControl(); syncSearchProvider(); renderAudioList(modal);
+            syncAudioModeControl(); renderAudioList(modal);
         };
         syncHintInternal = (ch, { query = '', bindTag = '', force = false } = {}) => {
-            if (force && ch) activateChannel(ch);
-            const activeCh = state.activeAudioChannel || 'bgm';
-            if (ch && ch !== activeCh) return;
+            if (force && ch) {
+                state.searchTargetChannel = (ch === 'amb' || ch === 'sfx') ? ch : 'bgm';
+                if (searchProviderSel) {
+                    searchProviderSel.value = state.searchTargetChannel === 'sfx' ? 'freesound' : 'netease';
+                    syncSfxFilterVisibility();
+                }
+            }
+            const targetCh = state.searchTargetChannel || 'bgm';
+            if (ch && ch !== targetCh) return;
             const cleanQ = String(query || '').trim();
             const cleanTag = String(bindTag || '').trim();
             if (searchInput) {
@@ -429,6 +601,9 @@ export function createAudioEditor({
         modal.querySelector('#stge-wb-upload-audio')?.addEventListener('click', () => {
             if (audioFileInput) { audioFileInput.value = ''; audioFileInput.click(); }
         });
+        modal.querySelector('#stge-wb-audio-lib-upload')?.addEventListener('click', () => {
+            if (audioFileInput) { audioFileInput.value = ''; audioFileInput.click(); }
+        });
         audioFileInput?.addEventListener('change', async () => {
             const files = Array.from(audioFileInput.files || []);
             if (!files.length) return;
@@ -453,6 +628,7 @@ export function createAudioEditor({
         });
 
         modal.querySelector('#stge-wb-stop-preview').addEventListener('click', () => stopPreview());
+        modal.querySelector('#stge-wb-audio-lib-stop')?.addEventListener('click', () => stopPreview());
 
 
         const handleAudioUnbind = async () => {
@@ -519,7 +695,21 @@ export function createAudioEditor({
             audioAutoSaveTimer = setTimeout(() => { audioAutoSaveTimer = null; saveAudioResourcesNow(); }, 250);
         };
         modal.querySelector('#stge-wb-audio-list')?.addEventListener('input', scheduleAudioAutoSave);
-        modal.querySelector('#stge-wb-audio-list')?.addEventListener('change', () => { clearTimeout(audioAutoSaveTimer); audioAutoSaveTimer = null; saveAudioResourcesNow(); });
+        modal.querySelector('#stge-wb-audio-list')?.addEventListener('change', () => { clearTimeout(audioAutoSaveTimer); audioAutoSaveTimer = null; saveAudioResourcesNow(); if (state.localFavsLoaded) renderLocalAudioLibrary(modal); });
+        modal.querySelectorAll('#stge-wb-audio-lib-tabs [data-lib-channel]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const nextCh = String(btn.dataset.libChannel || '').trim().toLowerCase();
+                state.localLibChannel = nextCh;
+                modal.querySelectorAll('#stge-wb-audio-lib-tabs [data-lib-channel]').forEach((b) => {
+                    b.classList.toggle('is-active', String(b.dataset.libChannel || '').trim().toLowerCase() === nextCh);
+                });
+                renderLocalAudioLibrary(modal);
+            });
+        });
+        modal.querySelector('#stge-wb-audio-lib-provider')?.addEventListener('change', () => renderLocalAudioLibrary(modal));
+        modal.querySelector('#stge-wb-audio-lib-search')?.addEventListener('input', () => renderLocalAudioLibrary(modal));
+        modal.querySelector('#stge-wb-audio-lib-unbound-only')?.addEventListener('change', () => renderLocalAudioLibrary(modal));
+        modal.querySelector('#stge-wb-audio-lib-refresh')?.addEventListener('click', () => refreshLocalAudioLibrary(modal, { toast: true }));
     }
 
     function flushAutoSave() {
@@ -556,6 +746,8 @@ export function createAudioEditor({
             }
         }
         renderAudioList(modal);
+        if (state.localFavsLoaded) renderLocalAudioLibrary(modal);
+        else refreshLocalAudioLibrary(modal);
     }
 
     return {

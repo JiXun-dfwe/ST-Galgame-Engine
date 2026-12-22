@@ -1,11 +1,20 @@
 import { getStContext } from '../core/st-context.js';
-import { CUE_TYPE, SNAPSHOT_KEY, getScopedCgAlbum } from '../core/constants.js';
-import { applySingleCueToSnapshot, createEmptySnapshot, collectEndingCgSlides } from '../core/state-snapshot.js';
+import { CUE_TYPE, SNAPSHOT_KEY } from '../core/constants.js';
+import { applySingleCueToSnapshot, createEmptySnapshot, isFullStageSnapshot } from '../core/state-snapshot.js';
+import { getScopedStoryGraph, isStoryGraphActive, isValidStoryTransition, findAutoTriggerEdge } from '../core/story-graph.js';
 import { isTimelinesModalOpen } from '../core/timelines-bridge.js';
-import { isBranchTreeModalOpen } from '../ui/branch-tree-modal.js';
-import { applyChoiceLocksToOverlay } from '../core/lock-system.js';
-import { computeTimerChoiceId, attachChoiceTimer } from '../core/timer-system.js';
-import { evaluateCondition, applyChoiceVisibilityToOverlay, rollDiceExpression, applyRuntimeVarMutation } from '../core/condition-eval.js';
+import { evaluateCondition } from '../core/condition-eval.js';
+import { stageAndAudioCueHandlers } from './cues/stage-and-audio-cues.js';
+import { flowAndChoiceCueHandlers } from './cues/flow-and-choice-cues.js';
+import { metaCueHandlers } from './cues/meta-cues.js';
+import { speechCueHandlers, handleDefaultCue } from './cues/speech-cues.js';
+
+const CUE_HANDLERS = {
+    ...stageAndAudioCueHandlers,
+    ...flowAndChoiceCueHandlers,
+    ...metaCueHandlers,
+    ...speechCueHandlers,
+};
 
 /**
  * Unified Event-Driven Stage / Audio / TTS Controller.
@@ -23,6 +32,8 @@ export class DialoguePlayer {
         metaEffects = null,
         getSettings,
         onBranchSelected = null,
+        isBranchTreeModalOpen = null,
+        onStoryGraphChanged = null,
     }) {
         this.stageRenderer = stageRenderer;
         this.audioManager = audioManager;
@@ -32,6 +43,8 @@ export class DialoguePlayer {
         this.metaEffects = metaEffects;
         this.getSettings = getSettings;
         this.onBranchSelected = onBranchSelected;
+        this._isBranchTreeModalOpen = typeof isBranchTreeModalOpen === 'function' ? isBranchTreeModalOpen : (() => false);
+        this._onStoryGraphChanged = typeof onStoryGraphChanged === 'function' ? onStoryGraphChanged : (() => {});
 
         this.streamingPlayer = null;
         this.activeMesId = null;
@@ -245,18 +258,16 @@ export class DialoguePlayer {
         };
         window.addEventListener('stge:cue', this._onExternalCue);
 
-        document.addEventListener('click', (e) => {
+        this._onDocumentClick = (e) => {
             if (this.stageRenderer.pureView) {
                 if (!e.target.closest('.stge-pure-restore-btn, #stge-workbench-modal, #stge-btn-pure-view, [data-stge-action="pure"]')) {
                     this.stageRenderer.togglePureView(false);
                 }
             }
-        });
+        };
+        document.addEventListener('click', this._onDocumentClick);
 
         this._onKeyDown = (e) => {
-            const activeTag = document.activeElement?.tagName;
-            if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(activeTag) || document.activeElement?.isContentEditable) return;
-
             const wbEl = document.getElementById('stge-workbench-modal');
             const logEl = document.getElementById('stge-log-modal');
             const errEl = document.getElementById('stge-error-modal');
@@ -264,7 +275,18 @@ export class DialoguePlayer {
             const logOpen = Boolean(logEl && (logEl.open || logEl.style.display === 'flex'));
             const errOpen = Boolean(errEl && (errEl.open || errEl.style.display === 'flex'));
             const stPopupOpen = Boolean(document.querySelector('.popup:not([style*="display: none"]), #dialogue_popup[style*="display: block"], #dialogue_popup.open'));
-            if (wbOpen || logOpen || errOpen || (isTimelinesModalOpen() || isBranchTreeModalOpen()) || stPopupOpen) return;
+            if (wbOpen || logOpen || errOpen || (isTimelinesModalOpen() || this._isBranchTreeModalOpen()) || stPopupOpen) return;
+
+            if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'Backquote' && !e.repeat) {
+                const s = this.getSettings();
+                if (!s.enabled) return;
+                e.preventDefault();
+                window.STGalgameEngine?.setImmersiveMode?.(!s.immersiveMode);
+                return;
+            }
+
+            const activeTag = document.activeElement?.tagName;
+            if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(activeTag) || document.activeElement?.isContentEditable) return;
 
             if (this.stageRenderer?.isTitleActive?.()) {
                 if (e.code === 'Space' || e.code === 'ArrowRight' || e.code === 'Enter' || e.key === 'Escape') {
@@ -332,29 +354,50 @@ export class DialoguePlayer {
         window.addEventListener('keydown', this._onKeyDown);
 
         this._ctrlSkipActive = false;
-        this._onKeyDownCtrl = (e) => {
-            if (e.key !== 'Control' || e.repeat) return;
-            const activeTag = document.activeElement?.tagName;
-            if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(activeTag) || document.activeElement?.isContentEditable) return;
-            const wbEl = document.getElementById('stge-workbench-modal');
-            const logEl = document.getElementById('stge-log-modal');
-            const wbOpen = Boolean(wbEl && (wbEl.open || wbEl.style.display === 'flex'));
-            const logOpen = Boolean(logEl && (logEl.open || logEl.style.display === 'flex'));
-            if (wbOpen || logOpen || (isTimelinesModalOpen() || isBranchTreeModalOpen()) || !this.getSettings().enabled) return;
-            this._ctrlSkipActive = true;
-            this.toggleSkip(true);
-        };
-        this._onKeyUpCtrl = (e) => {
-            if (e.key === 'Control' && this._ctrlSkipActive) {
-                this._ctrlSkipActive = false;
-                this.toggleSkip(false);
+        this._ctrlSkipTimer = null;
+        const cancelCtrlSkip = () => {
+            if (this._ctrlSkipTimer) {
+                clearTimeout(this._ctrlSkipTimer);
+                this._ctrlSkipTimer = null;
             }
-        };
-        this._onBlurCtrl = () => {
             if (this._ctrlSkipActive) {
                 this._ctrlSkipActive = false;
                 this.toggleSkip(false);
             }
+        };
+        const isCtrlSkipBlocked = () => {
+            const activeTag = document.activeElement?.tagName;
+            if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(activeTag) || document.activeElement?.isContentEditable) return true;
+            if (window.getSelection?.()?.toString?.()?.trim()) return true;
+            const wbEl = document.getElementById('stge-workbench-modal');
+            const logEl = document.getElementById('stge-log-modal');
+            const errEl = document.getElementById('stge-error-modal');
+            const wbOpen = Boolean(wbEl && (wbEl.open || wbEl.style.display === 'flex'));
+            const logOpen = Boolean(logEl && (logEl.open || logEl.style.display === 'flex'));
+            const errOpen = Boolean(errEl && (errEl.open || errEl.style.display === 'flex'));
+            const stPopupOpen = Boolean(document.querySelector('.popup:not([style*="display: none"]), #dialogue_popup[style*="display: block"], #dialogue_popup.open'));
+            return wbOpen || logOpen || errOpen || isTimelinesModalOpen() || this._isBranchTreeModalOpen() || stPopupOpen || !this.getSettings().enabled;
+        };
+        this._onKeyDownCtrl = (e) => {
+            if (e.key !== 'Control') {
+                if (this._ctrlSkipTimer || this._ctrlSkipActive) cancelCtrlSkip();
+                return;
+            }
+            if (e.repeat || e.altKey || e.metaKey || e.shiftKey) return;
+            if (isCtrlSkipBlocked()) return;
+            if (this._ctrlSkipTimer) clearTimeout(this._ctrlSkipTimer);
+            this._ctrlSkipTimer = setTimeout(() => {
+                this._ctrlSkipTimer = null;
+                if (isCtrlSkipBlocked()) return;
+                this._ctrlSkipActive = true;
+                this.toggleSkip(true);
+            }, 300);
+        };
+        this._onKeyUpCtrl = (e) => {
+            if (e.key === 'Control') cancelCtrlSkip();
+        };
+        this._onBlurCtrl = () => {
+            cancelCtrlSkip();
         };
         window.addEventListener('keydown', this._onKeyDownCtrl);
         window.addEventListener('keyup', this._onKeyUpCtrl);
@@ -408,7 +451,7 @@ export class DialoguePlayer {
         if (!Number.isNaN(idx)) this.activeMesId = idx;
         if (command === 'replay') {
             this.abortPlayback();
-        } else if (command === 'prev') {
+        } else if (command === 'prev' || command === 'jump_end') {
             this._sessionId++;
             this._dialogueSeq++;
             this._exprSeq.clear();
@@ -425,6 +468,7 @@ export class DialoguePlayer {
             else if (command === 'skip') this.streamingPlayer.setSkip(Boolean(extra.enabled));
             else if (command === 'cutscene_done') this.streamingPlayer.onCutsceneDone?.();
             else if (command === 'jump_to') this.streamingPlayer.jumpToBlockingIndex?.(extra.blockingIdx);
+            else if (command === 'jump_end') this.streamingPlayer.jumpToLastBlocking?.();
         else if (command === 'resolve_choice') this.streamingPlayer.resolveChoice(extra.key, extra.label);
             return true;
         }
@@ -502,7 +546,7 @@ export class DialoguePlayer {
             this.tavernBridge?.syncFloorAvatar(targetMesId, speaker || null, { hideNarrator: this.getSettings().hideNarratorIdentity !== false });
         }
         if (speaker) {
-            await this.tavernBridge?.focusPromeSpeaker(speaker);
+            await this.tavernBridge?.focusStageSpeaker(speaker);
         }
         if (expression) {
             await this.tavernBridge?.triggerExternalExpression(speaker, expression, { force: true });
@@ -570,10 +614,13 @@ export class DialoguePlayer {
         const msg = chat[idx];
         if (!msg) return;
         if (!msg.extra || typeof msg.extra !== 'object') msg.extra = {};
-        const snap = msg.extra[SNAPSHOT_KEY]
-            ? createEmptySnapshot(msg.extra[SNAPSHOT_KEY])
-            : createEmptySnapshot();
-        applySingleCueToSnapshot(snap, cue);
+        const existingSnap = msg.extra[SNAPSHOT_KEY];
+        const baseSnap = isFullStageSnapshot(existingSnap)
+            ? existingSnap
+            : ((typeof window !== 'undefined' ? window.STGalgameEngine?.resolveSnapshotUpTo?.(idx) : null) || existingSnap || {});
+        const snap = createEmptySnapshot(baseSnap);
+        const storyGraph = getScopedStoryGraph(this.getSettings(), ctx);
+        applySingleCueToSnapshot(snap, cue, { storyGraph: isStoryGraphActive(storyGraph) ? storyGraph : null });
         msg.extra[SNAPSHOT_KEY] = snap;
         if (typeof ctx.saveChatConditional === 'function') {
             if (this._branchSaveTimer) clearTimeout(this._branchSaveTimer);
@@ -582,6 +629,65 @@ export class DialoguePlayer {
                 Promise.resolve(ctx.saveChatConditional()).catch(() => {});
             }, 300);
         }
+    }
+
+    _persistStoryNodeToSnapshot(targetNodeId, mesId = null, resolveVar = null) {
+        const ctx = getStContext();
+        const storyGraph = getScopedStoryGraph(this.getSettings(), ctx);
+        if (!isStoryGraphActive(storyGraph) || !targetNodeId) return false;
+        const chat = ctx?.chat;
+        const idx = (mesId !== null && mesId !== undefined && !Number.isNaN(Number(mesId)))
+            ? Number(mesId)
+            : this.activeMesId;
+        if (!Array.isArray(chat) || idx === null || idx < 0 || idx >= chat.length) return false;
+        const msg = chat[idx];
+        if (!msg) return false;
+        if (!msg.extra || typeof msg.extra !== 'object') msg.extra = {};
+        const existingSnap = msg.extra[SNAPSHOT_KEY];
+        const baseSnap = isFullStageSnapshot(existingSnap)
+            ? existingSnap
+            : ((typeof window !== 'undefined' ? window.STGalgameEngine?.resolveSnapshotUpTo?.(idx) : null) || existingSnap || {});
+        const snap = createEmptySnapshot(baseSnap);
+        const fromId = snap.storyNodeId || storyGraph.startNodeId;
+        if (snap.storyNodeId === targetNodeId) return false;
+        if (!isValidStoryTransition(storyGraph, fromId, targetNodeId, { resolveVar, turns: snap.storyNodeTurns })) {
+            console.warn(`[ST-Galgame-Engine] Ignored invalid story node transition "${fromId || ''}" -> "${targetNodeId}"`);
+            return false;
+        }
+        applySingleCueToSnapshot(snap, { type: CUE_TYPE.NODE, nodeId: targetNodeId }, { storyGraph, resolveVar });
+        msg.extra[SNAPSHOT_KEY] = snap;
+        if (typeof ctx.saveChatConditional === 'function') {
+            if (this._branchSaveTimer) clearTimeout(this._branchSaveTimer);
+            this._branchSaveTimer = setTimeout(() => {
+                this._branchSaveTimer = null;
+                Promise.resolve(ctx.saveChatConditional()).catch(() => {});
+            }, 300);
+        }
+        this._onStoryGraphChanged();
+        return true;
+    }
+
+    _checkAutoTriggerStoryNode(mesId = null, resolveVar = null) {
+        if (!resolveVar) return false;
+        const ctx = getStContext();
+        const storyGraph = getScopedStoryGraph(this.getSettings(), ctx);
+        if (!isStoryGraphActive(storyGraph)) return false;
+        const chat = ctx?.chat;
+        const idx = (mesId !== null && mesId !== undefined && !Number.isNaN(Number(mesId)))
+            ? Number(mesId)
+            : this.activeMesId;
+        if (!Array.isArray(chat) || idx === null || idx < 0 || idx >= chat.length) return false;
+        const snap = chat[idx]?.extra?.[SNAPSHOT_KEY] || null;
+        const fromId = snap?.storyNodeId || storyGraph.startNodeId;
+        const turns = Number(snap?.storyNodeTurns) || 0;
+        const autoEdge = findAutoTriggerEdge(storyGraph, fromId, { resolveVar, turns });
+        if (!autoEdge || !autoEdge.to || autoEdge.to === fromId) return false;
+        const ok = this._persistStoryNodeToSnapshot(autoEdge.to, idx, resolveVar);
+        if (ok) {
+            const targetNode = storyGraph.nodes.find(n => n.id === autoEdge.to);
+            this.stageRenderer?.showToast?.(`剧情推进 → ${targetNode?.title || autoEdge.to}`);
+        }
+        return ok;
     }
 
     handleCue(cue, nextSpeakable = null, mesId = null) {
@@ -637,564 +743,50 @@ export class DialoguePlayer {
             this.recordFloorError(mesId, this._formatCueRaw(cue), reason, { source: 'runtime' });
         };
 
-        switch (cue.type) {
-            case CUE_TYPE.BG: {
-                if (!cue._skipCutscene) this.audioManager?.stopSfxLoop?.();
-                const hasCutscene = Boolean(!cue._skipCutscene && String(cue.subtitle || '').trim());
-                let bgOk = true;
-                try {
-                    bgOk = await this.stageRenderer.setBackground(cue.tag, cue.transition || 'crossfade', {
-                        subtitle: cue.subtitle || '',
-                        skipCutscene: Boolean(cue._skipCutscene),
-                    });
-                } finally {
-                    if (hasCutscene && mesId !== null && mesId !== undefined) {
-                        const mesEl = document.querySelector(`#chat .mes[mesid="${mesId}"]`);
-                        if (mesEl) this.sendCommandToMessage(mesEl, 'cutscene_done');
-                    }
-                }
-                if (bgOk === false) {
-                    reportRuntimeErr(`背景 "${cue.tag}" 在映射表与酒馆背景库中均未找到`);
-                }
-                break;
+        const ctx = { cue, nextSpeakable, mesId, session, resolveVar, resolveBaseVar, trackRuntimeErr, reportRuntimeErr };
+        const handler = CUE_HANDLERS[cue.type] || handleDefaultCue;
+        await handler.call(this, ctx);
+    }
+
+    async _continueReadingAfterChoice(floorIdx, nextAiFloorIdx = null, { waitForChatRender = false } = {}) {
+        const api = typeof window !== 'undefined' ? window.STGalgameEngine : null;
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const tryAdvance = () => Boolean(api?.advanceToNextFloor?.(floorIdx));
+
+        if (!waitForChatRender) {
+            if (tryAdvance()) return true;
+        } else {
+            // Wait for CHAT_CHANGED DOM rendering & single-floor view timers (120ms/140ms) to settle
+            await sleep(220);
+            for (let attempt = 0; attempt < 12; attempt++) {
+                if (tryAdvance()) return true;
+                await sleep(100);
             }
-            case CUE_TYPE.BGM: {
-                const ok = this.audioManager?.playBgm(cue.tag);
-                if (ok === false) reportRuntimeErr(`BGM 标签 "${cue.tag}" 未在音频池中绑定`);
-                break;
-            }
-            case CUE_TYPE.AMB: {
-                const ok = this.audioManager?.playAmbience(cue.tag);
-                if (ok === false) reportRuntimeErr(`环境音标签 "${cue.tag}" 未在音频池中绑定`);
-                break;
-            }
-            case CUE_TYPE.SFX: {
-                const ok = this.audioManager?.playSfx(cue.tag);
-                if (ok === false) reportRuntimeErr(`音效标签 "${cue.tag}" 未在音频池中绑定`);
-                break;
-            }
-            case CUE_TYPE.BGM_FILTER:
-                this.audioManager?.setBgmFilter?.(cue.preset || 'off');
-                break;
-            case CUE_TYPE.BGM_VOL:
-                this.audioManager?.setBgmDuckVolume?.(cue.volume ?? 1.0, cue.fadeSeconds ?? 0.5);
-                break;
-            case CUE_TYPE.SFX_LOOP: {
-                const ok = this.audioManager?.playSfxLoop?.(cue.tag);
-                if (ok === false) reportRuntimeErr(`循环音效标签 "${cue.tag}" 未在音频池中绑定`);
-                break;
-            }
-            case CUE_TYPE.COSTUME: {
-                const ok = await this.tavernBridge?.setCostumeOverride(cue.speaker, cue.folder || null);
-                if (ok === false) reportRuntimeErr(`角色 "${cue.speaker}" 切换服装目录 "${cue.folder || 'default'}" 失败`);
-                break;
-            }
-            case CUE_TYPE.SHOW: {
-                const tok = this._nextExprToken(cue.speaker);
-                const ok = await this.tavernBridge?.setSpriteVisibility(
-                    cue.speaker,
-                    true,
-                    cue.expression || null,
-                    cue.position || null,
-                    cue.distance || null,
-                    { transition: cue.transition || 'fade', silhouette: cue.silhouette ?? null, frame: cue.frame || null }
-                );
-                if (ok === false) reportRuntimeErr(`找不到角色 "${cue.speaker}" 的立绘或舞台槽位`);
-                if (!this._isExprTokenCurrent(tok)) return;
-                break;
-            }
-            case CUE_TYPE.MOVE: {
-                const okPos = this.tavernBridge?.setSpritePosition(cue.speaker, cue.position);
-                const okDist = cue.distance ? this.tavernBridge?.setSpriteDistance(cue.speaker, cue.distance) : true;
-                const okFrame = cue.frame ? this.tavernBridge?.setSpriteFrame(cue.speaker, cue.frame) : true;
-                if (okPos === false || okDist === false || okFrame === false) reportRuntimeErr(`找不到角色 "${cue.speaker}" 的立绘槽位，无法调整站位`);
-                break;
-            }
-            case CUE_TYPE.DISTANCE: {
-                const ok = this.tavernBridge?.setSpriteDistance(cue.speaker, cue.distance);
-                if (ok === false) reportRuntimeErr(`找不到角色 "${cue.speaker}" 的立绘槽位，无法调整景深`);
-                break;
-            }
-            case CUE_TYPE.FRAME: {
-                const ok = this.tavernBridge?.setSpriteFrame(cue.speaker, cue.frame);
-                if (ok === false) reportRuntimeErr(`找不到角色 "${cue.speaker}" 的立绘槽位，无法切换取景 "${cue.frame}"`);
-                break;
-            }
-            case CUE_TYPE.SILHOUETTE: {
-                const ok = this.tavernBridge?.setSpriteSilhouette(cue.speaker, cue.enabled);
-                if (ok === false) reportRuntimeErr(`找不到角色 "${cue.speaker}" 的立绘槽位，无法切换剪影`);
-                break;
-            }
-            case CUE_TYPE.PORTRAIT:
-                if (cue.visible && cue.speaker) {
-                    const ok = await this.stageRenderer?.showPortrait(cue.speaker, cue.expression || 'neutral', {
-                        silhouette: Boolean(cue.silhouette),
-                    });
-                    if (ok === false) reportRuntimeErr(`找不到角色 "${cue.speaker}" 的特写立绘或头像`);
-                } else {
-                    this.stageRenderer?.hidePortrait();
-                }
-                break;
-            case CUE_TYPE.CAMERA:
-                this.stageRenderer?.setCamera({
-                    zoom: cue.zoom,
-                    pan: cue.pan,
-                    vpan: cue.vpan,
-                    panX: cue.panX,
-                    panY: cue.panY,
-                    dutch: cue.dutch ?? 0,
-                    motion: cue.motion || null,
-                    focusSpeaker: cue.focusSpeaker || null,
-                });
-                break;
-            case CUE_TYPE.SHAKE:
-                this.stageRenderer?.playShake(cue.intensity || 'medium', cue.target || 'all');
-                break;
-            case CUE_TYPE.FLASH:
-                this.stageRenderer?.playFlash(cue.color || 'white', cue.durationMs || 250);
-                break;
-            case CUE_TYPE.FILTER:
-                this.stageRenderer?.setFilter(cue.preset || 'off');
-                break;
-            case CUE_TYPE.WEATHER:
-                this.stageRenderer?.setWeather(cue.weather || 'off', cue.intensity || 'medium');
-                break;
-            case CUE_TYPE.CINEMA:
-                this.stageRenderer?.setCinema(Boolean(cue.enabled));
-                break;
-            case CUE_TYPE.VIGNETTE:
-                this.stageRenderer?.setVignette(cue.preset || 'off');
-                break;
-            case CUE_TYPE.OVERLAY:
-                this.stageRenderer?.setOverlay(cue.preset || 'off');
-                break;
-            case CUE_TYPE.EYELID:
-                this.stageRenderer?.setEyelid(cue.action || 'open');
-                break;
-            case CUE_TYPE.UI:
-                this.stageRenderer?.setUiHidden(cue.action === 'hide');
-                break;
-            case CUE_TYPE.TITLE: {
-                const hasTitle = Boolean(!cue._skipCutscene && String(cue.title || '').trim());
-                try {
-                    if (hasTitle) {
-                        await this.stageRenderer?.playTitle({
-                            title: cue.title,
-                            subtitle: cue.subtitle || '',
-                        });
-                    }
-                } finally {
-                    if (hasTitle && mesId !== null && mesId !== undefined) {
-                        const mesEl = document.querySelector(`#chat .mes[mesid="${mesId}"]`);
-                        if (mesEl) this.sendCommandToMessage(mesEl, 'cutscene_done');
-                    }
-                }
-                break;
-            }
-            case CUE_TYPE.CAPTION: {
-                const hasCap = Boolean(!cue._skipCutscene && String(cue.text || '').trim());
-                try {
-                    if (hasCap) {
-                        await this.stageRenderer?.playCaption({
-                            text: cue.text,
-                            style: cue.style || 'dim',
-                            speed: this.getSettings().typewriterSpeed || 36,
-                        });
-                    }
-                } finally {
-                    if (hasCap && mesId !== null && mesId !== undefined) {
-                        const mesEl = document.querySelector(`#chat .mes[mesid="${mesId}"]`);
-                        if (mesEl) this.sendCommandToMessage(mesEl, 'cutscene_done');
-                    }
-                }
-                break;
-            }
-            case CUE_TYPE.ANIM: {
-                const ok = this.tavernBridge?.playSpriteAnim?.(cue.speaker, cue.anim);
-                if (ok === false) reportRuntimeErr(`找不到角色 "${cue.speaker}" 的立绘槽位，无法播放动作 "${cue.anim}"`);
-                break;
-            }
-            case CUE_TYPE.BANNER:
-                if (!cue._skipCutscene) {
-                    this.stageRenderer?.playBanner({
-                        title: cue.title,
-                        subtitle: cue.subtitle || '',
-                    });
-                }
-                break;
-            case CUE_TYPE.CUTSCENE: {
-                const hasCutscene = Boolean(!cue._skipCutscene && String(cue.title || '').trim());
-                try {
-                    if (hasCutscene) {
-                        await this.stageRenderer?.playCutscene({
-                            title: cue.title,
-                            subtitle: cue.subtitle || '',
-                            theme: cue.theme || 'dark',
-                        });
-                    }
-                } finally {
-                    if (hasCutscene && mesId !== null && mesId !== undefined) {
-                        const mesEl = document.querySelector(`#chat .mes[mesid="${mesId}"]`);
-                        if (mesEl) this.sendCommandToMessage(mesEl, 'cutscene_done');
-                    }
-                }
-                break;
-            }
-            case CUE_TYPE.HIDE:
-                this._nextExprToken(cue.speaker);
-                if (/^(all|\*|全部|全员)$/i.test(String(cue.speaker || '').trim())) {
-                    this.stageRenderer?.hidePortrait();
-                }
-                await this.tavernBridge?.setSpriteVisibility(cue.speaker, false, null, null, null, {
-                    transition: cue.transition || 'fade',
-                });
-                break;
-            case CUE_TYPE.EXPRESSION: {
-                const tok = this._nextExprToken(cue.speaker);
-                this._lastDialogueCue = { speaker: cue.speaker, expression: cue.expression, mesId };
-                const ok = await this.tavernBridge?.triggerExternalExpression(cue.speaker, cue.expression);
-                if (ok === false) reportRuntimeErr(`找不到角色 "${cue.speaker}" 的表情 "${cue.expression}" 或对应立绘`);
-                if (!this._isExprTokenCurrent(tok)) return;
-                break;
-            }
-            case CUE_TYPE.CG:
-                await this.cgOrchestrator?.handleCgCue(cue, { mesId });
-                break;
-            case CUE_TYPE.CG_MOTION:
-                this.stageRenderer?.setCgMotion?.(cue.motion || 'off');
-                break;
-            case CUE_TYPE.CHOICE: {
-                const anchorName = String(cue.anchor || '').trim();
-                if (anchorName) {
-                    this._anchorRuntimeVars.set(anchorName, new Map(this._floorRuntimeVars));
-                    await this.tavernBridge?.registerChoiceAnchor(anchorName, mesId, cue.options || []);
-                }
-                const anchorInfo = anchorName ? this.tavernBridge?.getChoiceAnchorInfo(anchorName) : null;
-                const chosenLabels = Array.isArray(anchorInfo?.chosen) ? anchorInfo.chosen : [];
-                const tamper = this.metaEffects?.consumeChoiceTamper?.() || null;
-                const locks = this._pendingChoiceLocks.splice(0, this._pendingChoiceLocks.length);
-                const visRules = this._pendingChoiceVisibility.splice(0, this._pendingChoiceVisibility.length);
-                const applyVisibility = visRules.length ? (el) => applyChoiceVisibilityToOverlay(el, visRules, resolveVar) : null;
-                window.STGalgameEngine?.prunePendingLocks?.();
-                const localKeys = window.STGalgameEngine?.getLocalKeys?.() || [];
-                const applyLocks = locks.length ? (el) => applyChoiceLocksToOverlay(el, locks, localKeys) : null;
-                const timerCfg = this._pendingChoiceTimer;
-                this._pendingChoiceTimer = null;
-                const timerChoiceId = timerCfg ? computeTimerChoiceId({ anchor: anchorName, options: cue.options || [] }) : '';
-                const expiredTarget = timerChoiceId ? (window.STGalgameEngine?.getExpiredTimerTarget?.(timerChoiceId) ?? null) : null;
-                const attachTimer = timerCfg
-                    ? (el, opts, onPick) => attachChoiceTimer(el, opts, timerCfg, {
-                        expiredTarget,
-                        onExpire: (timeoutTarget) => window.STGalgameEngine?.markTimerExpired?.(timerChoiceId, timeoutTarget),
-                        onPick,
-                    })
-                    : null;
-                const picked = await this.stageRenderer?.showChoices(cue.options || [], { chosenLabels, tamper, attachTamper: this.metaEffects?.attachChoiceTamper, applyLocks, applyVisibility, attachTimer });
-                if (!picked || session !== this._sessionId) break;
-                const settings = this.getSettings();
-                const pickedLabel = picked.label || picked.raw;
-                const ctx = this.getContext?.() || {};
-                const chat = ctx.chat || [];
-                const isHistoryFloor = !cue.hasBranch && mesId !== null && mesId !== undefined && Number(mesId) >= 0 && Number(mesId) < chat.length - 1;
-                if (isHistoryFloor) {
-                    let ok = false;
-                    if (ctx?.Popup?.show?.confirm) {
-                        const res = await ctx.Popup.show.confirm('开启新分支', `从第 ${Number(mesId)} 楼新建分支并选择【${pickedLabel}】吗？`);
-                        ok = res === (ctx.POPUP_RESULT?.AFFIRMATIVE ?? 1) || res === true;
-                    } else if (typeof ctx?.callGenericPopup === 'function') {
-                        const res = await ctx.callGenericPopup(`<h3>开启新分支</h3><p>从第 ${Number(mesId)} 楼新建分支并选择【${pickedLabel}】吗？</p>`, ctx.POPUP_TYPE?.CONFIRM ?? 2);
-                        ok = res === (ctx.POPUP_RESULT?.AFFIRMATIVE ?? 1) || res === true;
-                    }
-                    if (!ok) break;
-                    const brRes = await this.tavernBridge?.executeSlashCommand(`/branch-create ${Number(mesId)}`, { mesId, once: false, force: true });
-                    const branchName = String(brRes?.pipe || '').trim();
-                    if (anchorName) await this.tavernBridge?.recordChoiceAnchor(anchorName, mesId, pickedLabel, { options: cue.options || [], branchName });
-                    await this.tavernBridge?.recordSelectedChoice(picked.raw || pickedLabel, mesId);
-                    this.tavernBridge?.submitChoiceText(pickedLabel, settings.choiceSendMode || 'auto');
-                    break;
-                }
-                if (anchorName) await this.tavernBridge?.recordChoiceAnchor(anchorName, mesId, pickedLabel, { options: cue.options || [] });
-                await this.tavernBridge?.recordSelectedChoice(picked.raw || pickedLabel, mesId);
-                if (cue.hasBranch) {
-                    const mesEl = (mesId !== null && mesId !== undefined)
-                        ? document.querySelector(`#chat .mes[mesid="${mesId}"]`)
-                        : null;
-                    this.sendCommandToMessage(mesEl, 'resolve_choice', { key: picked.key, label: picked.label });
-                    this.onBranchSelected?.(mesId, { pickedChoice: picked.raw || pickedLabel, pickedLabel, anchor: anchorName });
-                } else {
-                    this.tavernBridge?.submitChoiceText(pickedLabel, settings.choiceSendMode || 'auto');
-                }
-                break;
-            }
-            case CUE_TYPE.VAR: {
-                const resolvedValue = cue.value === '$pipe' ? this._pipe : (typeof cue.value === 'string' && cue.value.includes('$pipe') ? cue.value.replaceAll('$pipe', String(this._pipe ?? '')) : cue.value);
-                const effCue = resolvedValue === cue.value ? cue : { ...cue, value: resolvedValue };
-                const res = await this.tavernBridge?.applyVariableMutation(effCue, mesId);
-                const cleanVarPath = String(cue.path || '').trim();
-                if (cleanVarPath && !/^(local|global):/i.test(cleanVarPath)) {
-                    if (res && !res.skipped) this._floorRuntimeVars.set(cleanVarPath, res.newVal);
-                    else if (res && res.skipped) applyRuntimeVarMutation(this._floorRuntimeVars, effCue, resolveBaseVar);
-                }
-                if (res && !res.skipped) {
-                    const fmtVal = (v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? ''));
-                    let deltaText = `= ${fmtVal(res.newVal)}`;
-                    if (res.op === 'add') deltaText = `${res.value >= 0 ? '+' : ''}${res.value} (当前: ${res.newVal})`;
-                    else if (res.op === 'assign' || res.op === 'insert') deltaText = res.key ? `+ ${res.key}: ${fmtVal(res.value)}` : `+ ${fmtVal(res.value)}`;
-                    else if (res.op === 'remove') deltaText = res.value !== undefined ? `- ${fmtVal(res.value)}` : '已删除';
-                    this.stageRenderer?.showToast(`${res.path} ${deltaText}`);
-                }
-                break;
-            }
-            case CUE_TYPE.SLASH: {
-                const rawCmd = String(cue.command || '').trim();
-                if (!rawCmd) break;
-                const displayCmd = rawCmd.startsWith('/') ? rawCmd : `/${rawCmd}`;
-                if (cue._debugDryRun) {
-                    this.stageRenderer?.showToast(`[调试空跑] ${displayCmd}`);
-                    break;
-                }
-                const res = await this.tavernBridge?.executeSlashCommand(displayCmd, {
-                    mesId,
-                    once: cue.once !== false,
-                    force: Boolean(cue._debugForceSlash),
-                });
-                if (res && res.ok && !res.skipped) {
-                    this._pipe = res.pipe ?? '';
-                } else if (res && !res.ok && !res.skipped) {
-                    this.stageRenderer?.showToast(`斜杠命令失败：${res.reason || displayCmd}`);
-                }
-                break;
-            }
-            case CUE_TYPE.JUMP: {
-                const anchorName = String(cue.anchor || '').trim();
-                if (!anchorName) break;
-                if (cue._debugDryRun) {
-                    this.stageRenderer?.showToast(`[调试空跑] @jump(${anchorName})`);
-                    break;
-                }
-                const res = await this.tavernBridge?.jumpToAnchor(anchorName, {
-                    mesId,
-                    once: cue.once !== false,
-                    force: Boolean(cue._debugForceSlash),
-                });
-                if (res?.skipped) break;
-                if (!res?.ok) {
-                    this.stageRenderer?.showToast(`跳跃失败：${res?.reason || anchorName}`);
-                } else if (res.mode === 'same_floor') {
-                    const saved = this._anchorRuntimeVars.get(anchorName);
-                    this._floorRuntimeVars = saved ? new Map(saved) : new Map();
-                    this._ifStack = [];
-                    this.stageRenderer?.showToast(`已回到锚点：${anchorName}`);
-                } else if (res.mode === 'branch') {
-                    this.stageRenderer?.showToast(`已跃迁至锚点「${anchorName}」新分支`);
-                }
-                break;
-            }
-            case CUE_TYPE.GHOST_TYPE: {
-                this.metaEffects?.ghostType({
-                    text: cue.text || '',
-                    lock: Boolean(cue.lock),
-                    sendLabel: cue.sendLabel || '',
-                    speed: cue.speed || 55,
-                });
-                break;
-            }
-            case CUE_TYPE.UI_HIJACK: {
-                this.metaEffects?.applyUiHijack({
-                    target: cue.target || 'title',
-                    text: cue.text || '',
-                });
-                break;
-            }
-            case CUE_TYPE.FAKE_ALERT: {
-                await this.metaEffects?.showFakeAlert({
-                    title: cue.title || '系统提示',
-                    body: cue.body || '',
-                    buttons: cue.buttons || ['确定'],
-                    style: cue.style || 'native',
-                });
-                break;
-            }
-            case CUE_TYPE.SPOTLIGHT:
-                this.stageRenderer?.setSpotlight?.(cue.speaker || 'off', cue.mode || 'normal');
-                break;
-            case CUE_TYPE.BG_BLUR:
-                this.stageRenderer?.setBgBlur?.(cue.strength || 0);
-                break;
-            case CUE_TYPE.TIMER: {
-                this._pendingChoiceTimer = { seconds: cue.seconds || 10, target: cue.target || 0 };
-                break;
-            }
-            case CUE_TYPE.SHOW_IF:
-            case CUE_TYPE.HIDE_IF: {
-                if (cue.expr) {
-                    this._pendingChoiceVisibility.push({
-                        mode: cue.type === CUE_TYPE.SHOW_IF ? 'show' : 'hide',
-                        target: cue.target || 1,
-                        expr: cue.expr,
-                    });
-                }
-                break;
-            }
-            case CUE_TYPE.ROLL: {
-                const rolled = rollDiceExpression(cue.expr || '1d100');
-                this._pipe = rolled.total;
-                if (cue.varPath) {
-                    const isOnce = cue.once !== false;
-                    const rollRes = await this.tavernBridge?.applyVariableMutation?.({
-                        path: cue.varPath,
-                        op: 'assign',
-                        value: rolled.total,
-                        once: isOnce,
-                        force: !isOnce,
-                        cueKey: `roll:${cue.expr}:${cue.varPath}`,
-                    }, mesId);
-                    if (!/^(local|global):/i.test(cue.varPath)) {
-                        if (rollRes && !rollRes.skipped) this._floorRuntimeVars.set(cue.varPath, rollRes.newVal);
-                        else if (rollRes && rollRes.skipped) {
-                            const persisted = window.STGalgameEngine?.resolveVarValue?.(cue.varPath, mesId, { includeCurrentFloor: true });
-                            if (persisted !== undefined) { this._floorRuntimeVars.set(cue.varPath, persisted); this._pipe = persisted; }
-                        }
-                    }
-                }
-                break;
-            }
-            case CUE_TYPE.LOCK: {
-                const lockEntry = { target: cue.target || 1, key: cue.key || '', desc: cue.desc || '' };
-                if (lockEntry.key) {
-                    this._pendingChoiceLocks.push(lockEntry);
-                    window.STGalgameEngine?.registerPendingLock?.({ key: lockEntry.key, desc: lockEntry.desc, mesId });
-                }
-                break;
-            }
-            case CUE_TYPE.CHOICE_TAMPER: {
-                this.metaEffects?.setChoiceTamper({
-                    mode: cue.mode || 'off',
-                    target: cue.target || 1,
-                    text: cue.text || '',
-                    delay: cue.delay || 2200,
-                });
-                break;
-            }
-            case CUE_TYPE.CURSOR: {
-                this.metaEffects?.setCursorStyle(cue.style || 'off');
-                break;
-            }
-            case CUE_TYPE.TOAST_WHISPER: {
-                this.metaEffects?.showToastWhisper({
-                    text: cue.text || '',
-                    sender: cue.sender || '',
-                    notify: Boolean(cue.notify),
-                });
-                break;
-            }
-            case CUE_TYPE.BACKLOG_GLITCH: {
-                this.metaEffects?.setBacklogGlitch({
-                    mode: cue.mode || 'off',
-                    text: cue.text || '',
-                });
-                break;
-            }
-            case CUE_TYPE.ENDING: {
-                const settings = this.getSettings();
-                await this.tavernBridge?.recordUnlockedEnding({
-                    endType: cue.endType || 'normal',
-                    title: cue.title || '',
-                    subtitle: cue.subtitle || '',
-                    mesId,
-                });
-                const latestAnchor = this.tavernBridge?.getLatestAnchorName?.() || '';
-                const endTypeNorm = String(cue.endType || 'normal').toLowerCase();
-                const ctx = getStContext();
-                const cgSlides = (endTypeNorm === 'true' || endTypeNorm === 'good')
-                    ? collectEndingCgSlides(ctx?.chat, {
-                        maxMesId: mesId,
-                        fallbackAlbum: getScopedCgAlbum(settings, ctx),
-                    })
-                    : [];
-                await this.stageRenderer?.showEndingCard?.({
-                    endType: endTypeNorm,
-                    title: cue.title || 'THE END',
-                    subtitle: cue.subtitle || '',
-                    latestAnchor,
-                    cgSlides,
-                    onRewind: latestAnchor
-                        ? () => this.tavernBridge?.jumpToAnchor(latestAnchor, { mesId, once: false, force: true })
-                        : null,
-                    onEpilogue: () => this.tavernBridge?.submitChoiceText('（进入本结局的日后谈 Epilogue）', settings.choiceSendMode || 'auto'),
-                    onOpenTree: () => window.STGalgameEngine?.openBranchTree?.(),
-                });
-                break;
-            }
-            case CUE_TYPE.THOUGHT:
-            case CUE_TYPE.DIALOGUE: {
-                if (mesId !== null && mesId !== undefined && !Number.isNaN(Number(mesId)) && cue.text) {
-                    this._floorCurrentCue.set(Number(mesId), cue);
-                window.STGalgameEngine?.syncFloorTtsButton?.(Number(mesId));
-                }
-                const dlgSeq = ++this._dialogueSeq;
-                const hasSpeaker = Boolean(cue.speaker);
-                const exprTok = hasSpeaker ? this._nextExprToken(cue.speaker) : null;
-                if (hasSpeaker) {
-                    this._lastDialogueCue = { speaker: cue.speaker, expression: cue.expression || 'neutral', mesId };
-                    this.tavernBridge?.syncFloorAvatar(mesId, cue.speaker, { hideNarrator: this.getSettings().hideNarratorIdentity !== false });
-                    await this.tavernBridge?.setSpriteVisibility(cue.speaker, true);
-                    if (dlgSeq !== this._dialogueSeq || session !== this._sessionId) return;
-                    await this.tavernBridge?.focusPromeSpeaker(cue.speaker);
-                    if (dlgSeq !== this._dialogueSeq || session !== this._sessionId) return;
-                    if (cue.expression && exprTok && this._isExprTokenCurrent(exprTok)) {
-                        await this.tavernBridge?.triggerExternalExpression(cue.speaker, cue.expression);
-                    }
-                } else {
-                    this.tavernBridge?.syncFloorAvatar(mesId, null, { hideNarrator: this.getSettings().hideNarratorIdentity !== false });
-                }
-                const ttsCfg = this.getSettings().tts;
-                const ttsMode = ttsCfg?.generationMode || (ttsCfg?.streamPreload === false ? 'n_plus_1' : 'stream_preload');
-                if (dlgSeq === this._dialogueSeq && session === this._sessionId && ttsCfg?.enabled && ttsMode !== 'manual' && cue.text) {
-                    this.ttsRouter.speak(cue, nextSpeakable, () => {
-                        if (dlgSeq === this._dialogueSeq) this._notifyTtsEnded(session, mesId);
-                    }, { cacheOnly: Boolean(cue._ttsCacheOnly) })
-                        .then((started) => {
-                            if (!started && dlgSeq === this._dialogueSeq && session === this._sessionId) {
-                                this._notifyTtsEnded(session, mesId);
-                            }
-                        })
-                        .catch(() => {
-                            if (dlgSeq === this._dialogueSeq && session === this._sessionId) {
-                                this._notifyTtsEnded(session, mesId);
-                            }
-                        });
-                }
-                break;
-            }
-            case CUE_TYPE.NARRATION: {
-                if (mesId !== null && mesId !== undefined && !Number.isNaN(Number(mesId)) && cue.text) {
-                    this._floorCurrentCue.set(Number(mesId), cue);
-                window.STGalgameEngine?.syncFloorTtsButton?.(Number(mesId));
-                }
-                const dlgSeq = ++this._dialogueSeq;
-                this.tavernBridge?.syncFloorAvatar(mesId, null, { hideNarrator: this.getSettings().hideNarratorIdentity !== false });
-                const ttsCfg = this.getSettings().tts;
-                const ttsMode = ttsCfg?.generationMode || (ttsCfg?.streamPreload === false ? 'n_plus_1' : 'stream_preload');
-                if (dlgSeq === this._dialogueSeq && session === this._sessionId && ttsCfg?.enabled && ttsMode !== 'manual' && cue.text) {
-                    this.ttsRouter.speak(cue, nextSpeakable, () => {
-                        if (dlgSeq === this._dialogueSeq) this._notifyTtsEnded(session, mesId);
-                    }, { cacheOnly: Boolean(cue._ttsCacheOnly) })
-                        .then((started) => {
-                            if (!started && dlgSeq === this._dialogueSeq && session === this._sessionId) {
-                                this._notifyTtsEnded(session, mesId);
-                            }
-                        })
-                        .catch(() => {
-                            if (dlgSeq === this._dialogueSeq && session === this._sessionId) {
-                                this._notifyTtsEnded(session, mesId);
-                            }
-                        });
-                }
-                break;
-            }
-            default:
-                break;
         }
+
+        const targetIdx = (Number.isInteger(nextAiFloorIdx) && nextAiFloorIdx >= 0)
+            ? nextAiFloorIdx
+            : (Number.isInteger(Number(floorIdx)) ? Number(floorIdx) + 1 : -1);
+        if (targetIdx >= 0) {
+            await api?.setActiveViewFloor?.(targetIdx, { waitFrame: false });
+            if (typeof document !== 'undefined') {
+                const el = document.querySelector(`#chat .mes[mesid="${targetIdx}"]`);
+                el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            }
+            return true;
+        }
+        return false;
+    }
+
+    destroy() {
+        if (this._onWindowMessage) { window.removeEventListener('message', this._onWindowMessage); this._onWindowMessage = null; }
+        if (this._onExternalCue) { window.removeEventListener('stge:cue', this._onExternalCue); this._onExternalCue = null; }
+        if (this._onDocumentClick) { document.removeEventListener('click', this._onDocumentClick); this._onDocumentClick = null; }
+        if (this._onKeyDown) { window.removeEventListener('keydown', this._onKeyDown); this._onKeyDown = null; }
+        if (this._onKeyDownCtrl) { window.removeEventListener('keydown', this._onKeyDownCtrl); this._onKeyDownCtrl = null; }
+        if (this._onKeyUpCtrl) { window.removeEventListener('keyup', this._onKeyUpCtrl); this._onKeyUpCtrl = null; }
+        if (this._ctrlSkipTimer) { clearTimeout(this._ctrlSkipTimer); this._ctrlSkipTimer = null; }
+        if (this._onBlurCtrl) { window.removeEventListener('blur', this._onBlurCtrl); this._onBlurCtrl = null; }
+        if (this._branchSaveTimer) { clearTimeout(this._branchSaveTimer); this._branchSaveTimer = null; }
     }
 }

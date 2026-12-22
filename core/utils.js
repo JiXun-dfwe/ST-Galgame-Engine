@@ -2,6 +2,29 @@
  * Shared pure/DOM utility helpers for ST-Galgame-Engine.
  */
 
+const LOG_PREFIX = '[ST-Galgame-Engine]';
+
+export function logWarn(scope, message, ...args) {
+    const tag = scope ? `${LOG_PREFIX} [${scope}]` : LOG_PREFIX;
+    console.warn(`${tag} ${message}`, ...args);
+}
+
+export function logDebug(scope, message, ...args) {
+    const tag = scope ? `${LOG_PREFIX} [${scope}]` : LOG_PREFIX;
+    console.debug(`${tag} ${message}`, ...args);
+}
+
+export function normalizeRelativeFilePath(url) {
+    const raw = String(url || '').trim().split('?')[0].split('#')[0];
+    let rel = raw.replace(/^\/+/, '');
+    try { rel = decodeURIComponent(rel); } catch (_) {}
+    return rel;
+}
+
+export function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+}
+
 export function escapeHtml(value) {
     return String(value ?? '')
         .replace(/&/g, '&amp;')

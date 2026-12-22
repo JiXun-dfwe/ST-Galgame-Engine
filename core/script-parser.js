@@ -2,6 +2,9 @@ import {
     CUE_TYPE,
     AT_DIRECTIVE_NAMES,
     TRANSITION_PRESETS,
+    POV_RESET_RE,
+    POV_OMNISCIENT,
+    isOmniscientPov,
     normalizeStagePosition,
     normalizeStageDistance,
     normalizeFramePreset,
@@ -33,7 +36,21 @@ const RE_DLG_NAME_EXPR = /^([^\s:：()（）@\[\]]{1,24})\s*[（(]([a-zA-Z0-9_\-
 const RE_DLG_NAME_ONLY = /^([^\s:：()（）@\[\]]{1,24})\s*[:：]\s*([\s\S]+)$/;
 const RE_DLG_STICKY_EXPR = /^[（(]([a-zA-Z0-9_\-\u4e00-\u9fff]+)[)）]\s*(?:[:：]\s*|(?=「|『|"|“|（|\())([\s\S]+)$/;
 const RE_DLG_STICKY_QUOTE = /^「([\s\S]+)」$/;
-const RE_DLG_STICKY_THOUGHT = /^（([\s\S]+)）$/;
+const RE_SPEAKER_FORBIDDEN_PUNCT = /[，,。！？!?；;、…—–“”""''‘’「」『』《》<>【】\[\]]/;
+const RE_NARRATIVE_CLAUSE_END = /(?:写着|写道|印着|刻着|贴着|挂着|标着|签着|落款|显示|提示|说道|问道|答道|笑道|叹道|低语道|轻声道|喃喃道|想道|如下)$/;
+
+function isValidDialogueSpeaker(speaker, body = '', { hasExpr = false } = {}) {
+    const s = String(speaker || '').trim();
+    if (!s || /^https?$/i.test(s)) return false;
+    if (RE_SPEAKER_FORBIDDEN_PUNCT.test(s)) return false;
+    if (!hasExpr) {
+        if (RE_NARRATIVE_CLAUSE_END.test(s)) return false;
+        const bodyTrim = String(body || '').trim();
+        const startsWithQuote = /^[「『“"（(]/.test(bodyTrim);
+        if (!startsWithQuote && s.length > 12) return false;
+    }
+    return true;
+}
 
 function _findMatchingDirectiveParen(str, openIdx, respectQuotes = true) {
     let depth = 1, quote = '';
@@ -140,7 +157,7 @@ function _createSeededRng(seedStr) {
     };
 }
 
-export function resolveInlineRollDirectives(text, seedPrefix = 'default') {
+function resolveInlineRollDirectives(text, seedPrefix = 'default') {
     const str = String(text ?? '');
     if (!str.includes('@roll')) return str;
     const spans = scanAtDirectiveCalls(str, { allowedNames: _ROLL_SET, allowBare: false });
@@ -286,7 +303,7 @@ export function extractGalDataBlock(rawText) {
     return { found: true, closed: false, content: str.slice(start) };
 }
 
-export function preSanitizeText(rawText, options = {}) {
+function preSanitizeText(rawText, options = {}) {
     let text = String(rawText ?? '').replace(/\r\n/g, '\n');
     const extracted = extractGalDataBlock(text);
     if (extracted.found) {
@@ -295,8 +312,6 @@ export function preSanitizeText(rawText, options = {}) {
         text = text.replace(/<\/?vn_script>/gi, '');
     }
     const statusBlocks = [];
-
-    text = text.replace(/<initvar\b[^>]*>[\s\S]*?<\/initvar>/gi, '');
 
     for (const pat of (options.preSanitizePatterns ?? [])) {
         if (!pat) continue;
@@ -435,10 +450,20 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
         const items = (args.length > 0 ? args : rawTokens)
             .map(s => String(s || '').trim())
             .filter(s => s && !/^anchor\s*=/i.test(s));
-        const options = items.map(raw => {
-            const kv = /^([^:：]{1,16})\s*[:：]\s*(.+)$/.exec(raw);
-            if (kv) return { key: kv[1].trim(), label: kv[2].trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim(), raw };
-            return { key: raw, label: raw, raw };
+        const options = items.map(rawItem => {
+            let cleanRaw = rawItem;
+            let nodeTarget = '';
+            const arrowMatch = /^(.*?)\s*(?:->|→)\s*([a-zA-Z0-9_\-\u4e00-\u9fff]+)\s*$/.exec(rawItem);
+            if (arrowMatch && arrowMatch[1].trim()) {
+                cleanRaw = arrowMatch[1].trim();
+                nodeTarget = arrowMatch[2].trim();
+            }
+            const kv = /^([^:：]{1,16})\s*[:：]\s*(.+)$/.exec(cleanRaw);
+            if (kv) {
+                const label = kv[2].trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
+                return { key: kv[1].trim(), label, raw: cleanRaw, ...(nodeTarget ? { nodeTarget } : {}) };
+            }
+            return { key: cleanRaw, label: cleanRaw, raw: cleanRaw, ...(nodeTarget ? { nodeTarget } : {}) };
         });
         return options.length > 0 ? { type: CUE_TYPE.CHOICE, options, ...(anchor ? { anchor } : {}), blocking: true } : null;
     }
@@ -520,6 +545,11 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
             once = /^(true|1|yes|on)$/i.test(String(named.once).trim());
         }
         return anchor ? { type: CUE_TYPE.JUMP, anchor: stripOuterQuotes(anchor).trim(), once, blocking: false } : null;
+    }
+
+    if (cmd === 'node' && rawInner) {
+        const nodeId = stripOuterQuotes(String(named.id || named.node || named.target || args[0] || '')).trim();
+        return nodeId ? { type: CUE_TYPE.NODE, nodeId, blocking: false } : null;
     }
 
     if (cmd === 'ghost_type' && rawInner) {
@@ -801,6 +831,18 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
         return { type: CUE_TYPE.PORTRAIT, speaker: first, expression, silhouette, visible: true, blocking: false };
     }
 
+    if (cmd === 'pov') {
+        const first = (named.speaker || named.char || named.target || args[0] || '').trim();
+        if (!first) return null;
+        if (POV_RESET_RE.test(first)) {
+            return { type: CUE_TYPE.POV, speaker: null, blocking: false };
+        }
+        if (isOmniscientPov(first)) {
+            return { type: CUE_TYPE.POV, speaker: POV_OMNISCIENT, blocking: false };
+        }
+        return { type: CUE_TYPE.POV, speaker: first, blocking: false };
+    }
+
     if (cmd === 'camera') {
         const cam = parseCameraDirective(rawTokens);
         return cam ? { type: CUE_TYPE.CAMERA, ...cam, blocking: false } : null;
@@ -915,7 +957,7 @@ function _parseDirectiveTagBody(cmd, rawInner, args, named, rawTokens) {
 
     return null;
 }
-export function extractInlineCues(text, { inlineOnly = false } = {}) {
+function extractInlineCues(text, { inlineOnly = false } = {}) {
     const str = String(text ?? '');
     const inlineCues = [];
     let clean = '';
@@ -965,7 +1007,7 @@ function buildDialogueCue(speaker, expression, rawText, { forceThought = false }
     }];
 }
 
-export function parseLineToCues(rawLine, state = { lastSpeaker: '' }) {
+function parseLineToCues(rawLine, state = { lastSpeaker: '' }) {
     const trimmed = String(rawLine ?? '').trim();
     if (!trimmed) return [];
 
@@ -979,22 +1021,19 @@ export function parseLineToCues(rawLine, state = { lastSpeaker: '' }) {
     }
 
     let m;
-    if ((m = RE_DLG_NAME_EXPR.exec(trimmed))) {
+    if ((m = RE_DLG_NAME_EXPR.exec(trimmed)) && isValidDialogueSpeaker(m[1], m[3], { hasExpr: true })) {
         state.lastSpeaker = m[1].trim();
         return buildDialogueCue(state.lastSpeaker, m[2].trim().toLowerCase(), m[3].trim());
     }
     if ((m = RE_DLG_STICKY_EXPR.exec(trimmed)) && state.lastSpeaker) {
         return buildDialogueCue(state.lastSpeaker, m[1].trim().toLowerCase(), m[2].trim());
     }
-    if ((m = RE_DLG_NAME_ONLY.exec(trimmed)) && !/^https?$/i.test(m[1])) {
+    if ((m = RE_DLG_NAME_ONLY.exec(trimmed)) && isValidDialogueSpeaker(m[1], m[2], { hasExpr: false })) {
         state.lastSpeaker = m[1].trim();
         return buildDialogueCue(state.lastSpeaker, null, m[2].trim());
     }
     if (state.lastSpeaker && RE_DLG_STICKY_QUOTE.test(trimmed)) {
         return buildDialogueCue(state.lastSpeaker, null, trimmed);
-    }
-    if (state.lastSpeaker && RE_DLG_STICKY_THOUGHT.test(trimmed)) {
-        return buildDialogueCue(state.lastSpeaker, null, trimmed, { forceThought: true });
     }
 
     if (isFullyWrappedInParens(trimmed)) {
@@ -1017,7 +1056,12 @@ export function parseLineToCues(rawLine, state = { lastSpeaker: '' }) {
 
 function detectUnclosedDialogueQuote(trimmed) {
     if (!trimmed) return null;
-    const isDlgOpener = RE_DLG_NAME_EXPR.test(trimmed) || RE_DLG_STICKY_EXPR.test(trimmed) || (RE_DLG_NAME_ONLY.test(trimmed) && !/^https?:/i.test(trimmed)) || /^[「『“"]/.test(trimmed);
+    const mExpr = RE_DLG_NAME_EXPR.exec(trimmed);
+    const mOnly = RE_DLG_NAME_ONLY.exec(trimmed);
+    const isDlgOpener = Boolean(mExpr && isValidDialogueSpeaker(mExpr[1], mExpr[3], { hasExpr: true }))
+        || RE_DLG_STICKY_EXPR.test(trimmed)
+        || Boolean(mOnly && isValidDialogueSpeaker(mOnly[1], mOnly[2], { hasExpr: false }))
+        || /^[「『“"]/.test(trimmed);
     if (!isDlgOpener) return null;
     for (const [open, close] of [['「', '」'], ['『', '』'], ['“', '”']]) {
         const oIdx = trimmed.lastIndexOf(open);
@@ -1115,7 +1159,7 @@ function createLogicalLineCoalescer() {
 }
 
 export function parseGalDataCues(rawContent, options = null) {
-    let content = String(rawContent ?? '').replace(/<initvar\b[^>]*>[\s\S]*?<\/initvar>/gi, '');
+    let content = String(rawContent ?? '');
     if (options && (options.preSanitizePatterns?.length || options.statusDrawerPatterns?.length)) {
         content = preSanitizeText(content, options).cleanText;
     }

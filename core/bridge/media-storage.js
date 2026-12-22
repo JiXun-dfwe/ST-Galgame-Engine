@@ -1,5 +1,6 @@
 import { getProxyBase } from '../proxy-config.js';
-import { readBlobAsBase64 } from '../utils.js';
+import { getRequestHeaders } from '../st-context.js';
+import { readBlobAsBase64, normalizeRelativeFilePath, logDebug } from '../utils.js';
 import { fuzzyMatchTag, hasExactTagAlias } from '../tag-matcher.js';
 
 export const mediaStorageMethods = {
@@ -7,9 +8,7 @@ export const mediaStorageMethods = {
         if (!forceRefresh && Array.isArray(this.backgroundListCache)) return this.backgroundListCache;
         try {
             const ctx = this.getContext();
-            const headers = typeof ctx.getRequestHeaders === 'function'
-                ? ctx.getRequestHeaders()
-                : { 'Content-Type': 'application/json' };
+            const headers = getRequestHeaders();
             const res = await fetch('/api/backgrounds/all', { method: 'POST', headers, body: JSON.stringify({}) });
             if (!res.ok) return [];
             const data = await res.json();
@@ -28,7 +27,10 @@ export const mediaStorageMethods = {
     async getKnownBackgroundTags(bgMappings = {}) {
         const mappedKeys = Object.keys(bgMappings || {}).filter(Boolean);
         if (mappedKeys.length > 0) {
-            return [...new Set(mappedKeys)];
+            const primaryTags = mappedKeys
+                .map(k => String(k).split(/[,，]/)[0].trim())
+                .filter(Boolean);
+            return [...new Set(primaryTags)];
         }
         const tagSet = new Set();
         const files = await this.fetchBackgroundFiles();
@@ -58,7 +60,9 @@ export const mediaStorageMethods = {
             for (const [cacheKey, entry] of Object.entries(parsed)) {
                 if (entry?.url) this._remoteBgCache.set(cacheKey, entry.url);
             }
-        } catch {}
+        } catch (err) {
+            logDebug('media-storage', 'Failed to load persistent bg cache:', err);
+        }
     },
 
     _savePersistentBgCacheEntry(cacheKey, url) {
@@ -74,7 +78,9 @@ export const mediaStorageMethods = {
                 for (let i = 0; i < keys.length - 200; i++) delete next[keys[i]];
             }
             localStorage.setItem(this._persistentBgCacheKey, JSON.stringify(next));
-        } catch {}
+        } catch (err) {
+            logDebug('media-storage', 'Failed to save persistent bg cache entry:', err);
+        }
     },
 
     invalidateBackgroundCache(tag, { sourceMode = 'local', emptyOnly = true, failedUrl = null } = {}) {
@@ -95,7 +101,9 @@ export const mediaStorageMethods = {
                 delete store[cacheKey];
                 localStorage.setItem(this._persistentBgCacheKey, JSON.stringify(store));
             }
-        } catch {}
+        } catch (err) {
+            logDebug('media-storage', 'Failed to invalidate persistent bg cache entry:', err);
+        }
     },
 
     async _searchPictureProxyBg(cleanTag, provider, { emptyOnly = true, forceRefresh = false } = {}) {
@@ -192,9 +200,7 @@ export const mediaStorageMethods = {
     async saveUserImage(base64Data, { format = 'png', chName = 'GalgameCG', filename = null } = {}) {
         const ctx = this.getContext();
         const cleanBase64 = base64Data.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
-        const headers = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders()
-            : { 'Content-Type': 'application/json' };
+        const headers = getRequestHeaders();
 
         const res = await fetch('/api/images/upload', {
             method: 'POST',
@@ -219,9 +225,7 @@ export const mediaStorageMethods = {
         const ext = extMatch ? extMatch[0].toLowerCase() : '.mp3';
         const rawStem = String(file.name || 'audio').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'audio';
         const safeName = `stge_${Date.now()}_${rawStem}${ext}`;
-        const headers = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders()
-            : { 'Content-Type': 'application/json' };
+        const headers = getRequestHeaders();
         const res = await fetch('/api/files/upload', {
             method: 'POST',
             headers,
@@ -240,9 +244,7 @@ export const mediaStorageMethods = {
         const ext = mime.includes('jpeg') || mime.includes('jpg') ? '.jpg' : (mime.includes('webp') ? '.webp' : '.png');
         const safeStem = String(stem || 'bg').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'bg';
         const safeName = `stge_${Date.now()}_${safeStem}${ext}`;
-        const headers = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders()
-            : { 'Content-Type': 'application/json' };
+        const headers = getRequestHeaders();
         const res = await fetch('/api/files/upload', {
             method: 'POST',
             headers,
@@ -254,15 +256,11 @@ export const mediaStorageMethods = {
     },
 
     async deleteUserFile(fileUrl) {
-        const raw = String(fileUrl || '').trim().split('?')[0].split('#')[0];
-        let relPath = raw.replace(/^\/+/, '');
-        try { relPath = decodeURIComponent(relPath); } catch (_) {}
+        const relPath = normalizeRelativeFilePath(fileUrl);
         if (!/^user\/files\/stge_[^/\\]+$/i.test(relPath)) return false;
 
         const ctx = this.getContext();
-        const headers = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders()
-            : { 'Content-Type': 'application/json' };
+        const headers = getRequestHeaders();
         try {
             const res = await fetch('/api/files/delete', {
                 method: 'POST',
@@ -278,17 +276,10 @@ export const mediaStorageMethods = {
 
     async verifyUserFiles(fileUrls) {
         const list = Array.isArray(fileUrls) ? fileUrls : [];
-        const relList = list.map((u) => {
-            const raw = String(u || '').trim().split('?')[0].split('#')[0];
-            let rel = raw.replace(/^\/+/, '');
-            try { rel = decodeURIComponent(rel); } catch (_) {}
-            return rel;
-        }).filter(Boolean);
+        const relList = list.map(normalizeRelativeFilePath).filter(Boolean);
         if (relList.length === 0) return {};
         const ctx = this.getContext();
-        const headers = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders()
-            : { 'Content-Type': 'application/json' };
+        const headers = getRequestHeaders();
         const res = await fetch('/api/files/verify', {
             method: 'POST',
             headers,
@@ -300,12 +291,8 @@ export const mediaStorageMethods = {
 
     async uploadNativeBackground(urlOrBlob, stem = 'bg', { folderName = null } = {}) {
         const ctx = this.getContext();
-        const jsonHeaders = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders()
-            : { 'Content-Type': 'application/json' };
-        const uploadHeaders = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders({ omitContentType: true })
-            : {};
+        const jsonHeaders = getRequestHeaders();
+        const uploadHeaders = getRequestHeaders({}, { omitContentType: true });
 
         const files = await this.fetchBackgroundFiles(true);
         let filename = null;
@@ -415,9 +402,7 @@ export const mediaStorageMethods = {
         const ext = mime.includes('wav') ? '.wav' : (mime.includes('ogg') ? '.ogg' : '.mp3');
         const safeStem = String(stem || 'tts').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'tts';
         const safeName = `stge_tts_${Date.now()}_${safeStem}${ext}`;
-        const headers = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders()
-            : { 'Content-Type': 'application/json' };
+        const headers = getRequestHeaders();
         const res = await fetch('/api/files/upload', {
             method: 'POST',
             headers,

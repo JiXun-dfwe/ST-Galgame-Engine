@@ -5,6 +5,8 @@
  * - Encodes trimmed selection to mono 16-bit PCM WAV, saves to SillyTavern local library, or binds to TTS speakers.
  */
 
+import { normalizeRelativeFilePath as normalizeRelPath } from '../../core/utils.js';
+
 const PEAK_BLOCK_SIZE = 256;
 const HANDLE_HIT_PX = 10;
 const RULER_H = 20;
@@ -148,6 +150,7 @@ function encodeMonoWavBlob(samples, sampleRate) {
 export function createTtsAudioClipper({
     promptLangOptions,
     uploadRefAudio,
+    resolveClipForProvider,
     saveLocalAudioFile,
     deleteLocalAudioFile,
     verifyLocalAudioFiles,
@@ -209,6 +212,7 @@ export function createTtsAudioClipper({
             dropZone: root.querySelector('#stge-clip-drop'),
             fileInput: root.querySelector('#stge-clip-file'),
             pickBtn: root.querySelector('#stge-clip-pick'),
+            clearBtn: root.querySelector('#stge-clip-clear'),
             fileInfo: root.querySelector('#stge-clip-file-info'),
             workspace: root.querySelector('#stge-clip-workspace'),
             canvas: root.querySelector('#stge-clip-canvas'),
@@ -236,6 +240,8 @@ export function createTtsAudioClipper({
             libraryCount: modal.querySelector('#stge-clip-library-count'),
             libSearch: modal.querySelector('#stge-clip-lib-search'),
             libLang: modal.querySelector('#stge-clip-lib-lang'),
+            libUploadBtn: modal.querySelector('#stge-clip-lib-upload'),
+            libFileInput: modal.querySelector('#stge-clip-lib-file'),
             libVerifyBtn: modal.querySelector('#stge-clip-lib-verify'),
             libCleanBtn: modal.querySelector('#stge-clip-lib-clean'),
         };
@@ -500,8 +506,31 @@ export function createTtsAudioClipper({
         }
         clampView();
         els.workspace.style.display = '';
+        if (els.clearBtn) els.clearBtn.style.display = '';
         updateFileInfo(els);
         syncScrollAndZoom(els);
+        updateTimeReadout(els);
+        drawWaveform(els);
+    }
+
+    function clearLoadedAudio(els) {
+        stopPlayback(els);
+        originalBuffer = null;
+        audioBuffer = null;
+        undoStack = [];
+        peaks = null;
+        sourceFileName = '';
+        viewStart = 0;
+        viewDuration = 10;
+        selStart = 0;
+        selEnd = 0;
+        playHeadSec = 0;
+        dragMode = null;
+        if (els.fileInput) els.fileInput.value = '';
+        if (els.fileInfo) els.fileInfo.textContent = '未加载文件（可点击按钮或拖拽文件至此）';
+        if (els.workspace) els.workspace.style.display = 'none';
+        if (els.clearBtn) els.clearBtn.style.display = 'none';
+        setStatus(els, '', '');
         updateTimeReadout(els);
         drawWaveform(els);
     }
@@ -560,12 +589,6 @@ export function createTtsAudioClipper({
         }
         await onImportClip?.({ speaker, savedPath: finalPath, promptText, promptLang });
         return { finalPath, provider };
-    }
-    function normalizeRelPath(url) {
-        const raw = String(url || '').trim().split('?')[0].split('#')[0];
-        let rel = raw.replace(/^\/+/, '');
-        try { rel = decodeURIComponent(rel); } catch (_) {}
-        return rel;
     }
 
     function renderLibrary(els, modal = null) {
@@ -691,12 +714,24 @@ export function createTtsAudioClipper({
                 bindBtn.disabled = true;
                 setStatus(els, `正在将「${clip.name}」绑定到「${speaker}」…`, 'info');
                 try {
-                    const res = await fetch(clip.url);
-                    if (!res.ok) throw new Error(`读取本地音频失败 (${res.status})`);
-                    const blob = await res.blob();
-                    const file = new File([blob], `${sanitizeFileBase(clip.name || speaker)}.wav`, { type: 'audio/wav' });
-                    const { provider } = await bindAudioFileToSpeaker(modal, els, file, speaker, clip.promptText || '', clip.promptLang || '', clip.url);
-                    const modeTip = provider === 'gpt_sovits' ? '已上传至 GPT-SoVITS 并绑定' : '已写入酒馆本地音频路径';
+                    let provider = modal.querySelector('#stge-wb-tts-provider')?.value || 'st_builtin';
+                    let reusedCache = false;
+                    if (typeof resolveClipForProvider === 'function') {
+                        const resolved = await resolveClipForProvider(modal, clip, speaker);
+                        provider = resolved.provider;
+                        reusedCache = Boolean(resolved.reusedCache);
+                        await onImportClip?.({ speaker, savedPath: resolved.targetPath, promptText: clip.promptText || '', promptLang: clip.promptLang || '' });
+                    } else {
+                        const res = await fetch(clip.url);
+                        if (!res.ok) throw new Error(`读取本地音频失败 (${res.status})`);
+                        const blob = await res.blob();
+                        const file = new File([blob], `${sanitizeFileBase(clip.name || speaker)}.wav`, { type: blob.type || 'audio/wav' });
+                        const bound = await bindAudioFileToSpeaker(modal, els, file, speaker, clip.promptText || '', clip.promptLang || '', clip.url);
+                        provider = bound.provider;
+                    }
+                    const modeTip = provider === 'gpt_sovits'
+                        ? (reusedCache ? '已复用 GPT-SoVITS 缓存路径（免重复上传）并绑定' : '已上传至 GPT-SoVITS 并绑定')
+                        : '已写入酒馆本地音频路径';
                     setStatus(els, `${modeTip}到「${speaker}」`, 'good');
                     window.toastr?.success(`${modeTip}到「${speaker}」`, '本地参考库');
                 } catch (err) {
@@ -728,9 +763,11 @@ export function createTtsAudioClipper({
                 } catch { window.prompt('复制路径：', clip.url || ''); }
             });
 
+            const extMatch = String(clip.url || '').match(/\.([a-zA-Z0-9]{2,5})(?:[?#]|$)/);
+            const clipExt = extMatch ? extMatch[1].toLowerCase() : 'wav';
             const dlBtn = document.createElement('a');
-            dlBtn.className = 'menu_button'; dlBtn.title = '下载 WAV';
-            dlBtn.href = clip.url; dlBtn.download = `${sanitizeFileBase(clip.name || 'clip')}.wav`;
+            dlBtn.className = 'menu_button'; dlBtn.title = `下载 ${clipExt.toUpperCase()}`;
+            dlBtn.href = clip.url; dlBtn.download = `${sanitizeFileBase(clip.name || 'clip')}.${clipExt}`;
             dlBtn.innerHTML = '<i class="fa-solid fa-download"></i>';
 
             const delBtn = document.createElement('button');
@@ -777,143 +814,6 @@ export function createTtsAudioClipper({
         els.newSpeakerInput.style.display = els.speakerSel.value === NEW_SPEAKER_VALUE ? '' : 'none';
         renderLibrary(els, modal);
     }
-    function renderLibrary(els, modal = null) {
-        if (!els?.libraryList) return;
-        const clips = Array.isArray(getSavedClips?.()) ? getSavedClips() : [];
-        if (els.libraryCount) els.libraryCount.textContent = String(clips.length);
-        els.libraryList.innerHTML = '';
-        if (clips.length === 0) {
-            els.libraryList.innerHTML = '<div class="stge-empty" style="padding:8px;">暂无已保存的本地参考音频，剪辑后点击「存到本地库」即可跨 TTS 引擎随时复用</div>';
-            return;
-        }
-        for (const clip of clips) {
-            const row = document.createElement('div');
-            row.className = 'stge-clipper-lib-item';
-
-            const info = document.createElement('div');
-            info.className = 'stge-clipper-lib-info';
-            const title = document.createElement('div');
-            title.className = 'stge-clipper-lib-title';
-            const durTxt = Number.isFinite(Number(clip.duration)) ? `${Number(clip.duration).toFixed(2)}s` : '';
-            const langTxt = clip.promptLang ? ` · ${clip.promptLang}` : '';
-            title.textContent = `${clip.name || '未命名音频'}${durTxt ? ` (${durTxt}${langTxt})` : ''}`;
-            const sub = document.createElement('div');
-            sub.className = 'stge-clipper-lib-sub';
-            sub.textContent = clip.promptText ? `「${clip.promptText}」` : (clip.url || '');
-            info.append(title, sub);
-
-            const acts = document.createElement('div');
-            acts.className = 'stge-clipper-lib-acts';
-
-            const playBtn = document.createElement('button');
-            playBtn.type = 'button';
-            playBtn.className = 'menu_button';
-            playBtn.title = libPlayingId === clip.id ? '停止试听' : '试听';
-            playBtn.innerHTML = libPlayingId === clip.id ? '<i class="fa-solid fa-stop"></i>' : '<i class="fa-solid fa-play"></i>';
-            playBtn.addEventListener('click', () => {
-                if (libPlayingId === clip.id) { stopLibraryAudio(els); return; }
-                stopPlayback(els);
-                stopLibraryAudio(els);
-                const audio = new Audio(clip.url);
-                libAudioEl = audio;
-                libPlayingId = clip.id;
-                renderLibrary(els, modal);
-                const done = () => { if (libAudioEl === audio) stopLibraryAudio(els); };
-                audio.onended = done;
-                audio.onerror = () => {
-                    done();
-                    window.toastr?.error('无法播放该本地音频，文件可能已被删除', '本地参考库');
-                };
-                audio.play().catch(done);
-            });
-
-            const bindBtn = document.createElement('button');
-            bindBtn.type = 'button';
-            bindBtn.className = 'menu_button';
-            bindBtn.title = '推送到当前选中的目标角色（GPT-SoVITS 自动上传，其他接口直接填入本地路径）';
-            bindBtn.innerHTML = '<i class="fa-solid fa-share"></i> 绑给角色';
-            bindBtn.addEventListener('click', async () => {
-                if (!modal) return;
-                const speaker = getSelectedSpeaker(els);
-                if (!speaker) {
-                    setStatus(els, '请先在上方选择或输入目标角色名', 'error');
-                    els.newSpeakerInput?.focus();
-                    return;
-                }
-                bindBtn.disabled = true;
-                setStatus(els, `正在将「${clip.name}」绑定到「${speaker}」…`, 'info');
-                try {
-                    const res = await fetch(clip.url);
-                    if (!res.ok) throw new Error(`读取本地音频失败 (${res.status})`);
-                    const blob = await res.blob();
-                    const file = new File([blob], `${sanitizeFileBase(clip.name || speaker)}.wav`, { type: 'audio/wav' });
-                    const { provider } = await bindAudioFileToSpeaker(
-                        modal, els, file, speaker, clip.promptText || '', clip.promptLang || '', clip.url
-                    );
-                    const modeTip = provider === 'gpt_sovits' ? '已上传至 GPT-SoVITS 并绑定' : '已写入酒馆本地音频路径';
-                    setStatus(els, `${modeTip}到「${speaker}」`, 'good');
-                    window.toastr?.success(`${modeTip}到「${speaker}」`, '本地参考库');
-                } catch (err) {
-                    setStatus(els, err.message || '绑定失败', 'error');
-                    window.toastr?.error(err.message || '绑定失败', '本地参考库');
-                } finally {
-                    bindBtn.disabled = false;
-                }
-            });
-
-            const editBtn = document.createElement('button');
-            editBtn.type = 'button';
-            editBtn.className = 'menu_button';
-            editBtn.title = '载回剪辑台继续编辑';
-            editBtn.innerHTML = '<i class="fa-solid fa-scissors"></i>';
-            editBtn.addEventListener('click', () => {
-                loadFromUrl(els, clip.url, `${clip.name || 'clip'}.wav`, clip.promptText || '', clip.promptLang || '');
-            });
-
-            const dlBtn = document.createElement('a');
-            dlBtn.className = 'menu_button';
-            dlBtn.title = '下载 WAV';
-            dlBtn.href = clip.url;
-            dlBtn.download = `${sanitizeFileBase(clip.name || 'clip')}.wav`;
-            dlBtn.innerHTML = '<i class="fa-solid fa-download"></i>';
-
-            const delBtn = document.createElement('button');
-            delBtn.type = 'button';
-            delBtn.className = 'menu_button';
-            delBtn.title = '从本地库移除记录';
-            delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
-            delBtn.addEventListener('click', () => {
-                if (libPlayingId === clip.id) stopLibraryAudio(els);
-                const next = (getSavedClips?.() || []).filter(c => c.id !== clip.id);
-                saveSavedClips?.(next);
-                renderLibrary(els, modal);
-            });
-
-            acts.append(playBtn, bindBtn, editBtn, dlBtn, delBtn);
-            row.append(info, acts);
-            els.libraryList.appendChild(row);
-        }
-    }
-
-    function refreshSpeakers(modal) {
-        const els = getEls(modal);
-        if (!els?.speakerSel) return;
-        const prev = els.speakerSel.value;
-        const opts = getSpeakerOptions?.() || [];
-        els.speakerSel.innerHTML = '';
-        for (const item of opts) {
-            const o = document.createElement('option');
-            o.value = item.value; o.textContent = item.label;
-            els.speakerSel.appendChild(o);
-        }
-        const addNew = document.createElement('option');
-        addNew.value = NEW_SPEAKER_VALUE; addNew.textContent = '+ 新建角色名...';
-        els.speakerSel.appendChild(addNew);
-        if (Array.from(els.speakerSel.options).some(o => o.value === prev)) els.speakerSel.value = prev;
-        else if (els.speakerSel.options.length > 0) els.speakerSel.selectedIndex = 0;
-        els.newSpeakerInput.style.display = els.speakerSel.value === NEW_SPEAKER_VALUE ? '' : 'none';
-        renderLibrary(els, modal);
-    }
     function wire(modal) {
         const els = getEls(modal);
         if (!els) return () => {};
@@ -934,6 +834,73 @@ export function createTtsAudioClipper({
         }
         els.libSearch?.addEventListener('input', () => renderLibrary(els, modal));
         els.libLang?.addEventListener('change', () => renderLibrary(els, modal));
+
+        const probeAudioDuration = (file) => new Promise((resolve) => {
+            const objUrl = URL.createObjectURL(file);
+            const audio = new Audio();
+            let settled = false;
+            const finish = (val) => {
+                if (settled) return;
+                settled = true;
+                URL.revokeObjectURL(objUrl);
+                resolve(Number.isFinite(val) && val > 0 ? Number(val.toFixed(2)) : null);
+            };
+            audio.preload = 'metadata';
+            audio.onloadedmetadata = () => finish(audio.duration);
+            audio.onerror = () => finish(null);
+            setTimeout(() => finish(null), 2500);
+            audio.src = objUrl;
+        });
+
+        els.libUploadBtn?.addEventListener('click', () => {
+            if (!els.libFileInput) return;
+            els.libFileInput.value = '';
+            els.libFileInput.click();
+        });
+        els.libFileInput?.addEventListener('change', async () => {
+            const files = Array.from(els.libFileInput.files || []);
+            if (!files.length) return;
+            if (typeof saveLocalAudioFile !== 'function') {
+                setStatus(els, '当前环境不支持上传到酒馆本地目录', 'error');
+                return;
+            }
+            if (els.libUploadBtn) els.libUploadBtn.disabled = true;
+            setStatus(els, `正在上传 ${files.length} 条音频到酒馆本地参考库…`, 'info');
+            try {
+                const clips = Array.isArray(getSavedClips?.()) ? [...getSavedClips()] : [];
+                let uploaded = 0;
+                for (const file of files) {
+                    const url = await saveLocalAudioFile(file);
+                    if (!url) continue;
+                    const duration = await probeAudioDuration(file);
+                    const displayName = String(file.name || '未命名音频').replace(/\.[^.]+$/, '').trim() || '未命名音频';
+                    clips.unshift({
+                        id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                        name: displayName,
+                        url,
+                        duration,
+                        promptText: '',
+                        promptLang: '',
+                        createdAt: Date.now(),
+                    });
+                    uploaded++;
+                }
+                if (clips.length > 100) clips.length = 100;
+                if (uploaded > 0) {
+                    saveSavedClips?.(clips);
+                    renderLibrary(els, modal);
+                    setStatus(els, `已上传 ${uploaded} 条音频到酒馆本地参考库`, 'good');
+                    window.toastr?.success(`已上传 ${uploaded} 条音频到酒馆本地参考库`, '本地参考库');
+                } else {
+                    setStatus(els, '未成功上传任何音频文件', 'error');
+                }
+            } catch (err) {
+                setStatus(els, err.message || '上传到本地参考库失败', 'error');
+                window.toastr?.error(err.message || '上传到本地参考库失败', '本地参考库');
+            } finally {
+                if (els.libUploadBtn) els.libUploadBtn.disabled = false;
+            }
+        });
         els.libVerifyBtn?.addEventListener('click', async () => {
             const allClips = Array.isArray(getSavedClips?.()) ? getSavedClips() : [];
             if (allClips.length === 0) { setStatus(els, '本地库暂无记录可检查', 'info'); return; }
@@ -974,6 +941,7 @@ export function createTtsAudioClipper({
         libBlock?.addEventListener('change', stopBubble);
 
         els.pickBtn?.addEventListener('click', () => { els.fileInput.value = ''; els.fileInput.click(); });
+        els.clearBtn?.addEventListener('click', () => clearLoadedAudio(els));
         els.fileInput?.addEventListener('change', () => { const f = els.fileInput.files?.[0]; if (f) loadMediaFile(els, f); });
         els.dropZone?.addEventListener('dragover', (e) => { e.preventDefault(); els.dropZone.classList.add('is-dragover'); });
         els.dropZone?.addEventListener('dragleave', () => els.dropZone.classList.remove('is-dragover'));

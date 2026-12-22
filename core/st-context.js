@@ -43,9 +43,13 @@ export function getStContext() {
     return (typeof window !== 'undefined' ? window.SillyTavern?.getContext?.() : null) || {};
 }
 
-export function getRequestHeaders(extra = {}) {
+export function getRequestHeaders(extra = {}, { omitContentType = false } = {}) {
+    const ctx = getStContext();
+    const base = typeof ctx.getRequestHeaders === 'function'
+        ? ctx.getRequestHeaders(omitContentType ? { omitContentType: true } : undefined)
+        : (omitContentType ? {} : { 'Content-Type': 'application/json' });
     return {
-        ...(getStContext().getRequestHeaders?.() || {}),
+        ...(base || {}),
         ...extra,
     };
 }

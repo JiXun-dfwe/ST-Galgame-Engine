@@ -1,5 +1,6 @@
 import { AT_DIRECTIVE_NAMES } from './constants.js';
 import { stripCueMarkup } from './script-parser.js';
+import { escapeHtml } from './utils.js';
 
 const RE_HAS_GAL_MARKUP = new RegExp(`<\\/?vn_script>|@(?:${AT_DIRECTIVE_NAMES.join('|')})\\s*\\(`, 'i');
 const RE_SEARCH_FONT = /<font\b[^>]*class=["'][^"']*timelines-text-search-match[^"']*["'][^>]*>[\s\S]*?<\/font>/gi;
@@ -19,7 +20,7 @@ export function isTimelinesModalOpen() {
  * Clean `<vn_script>` & `@cmd(...)` cues inside Timelines Tippy previews
  * while preserving Timelines' `<font class="timelines-text-search-match">` highlights.
  */
-export function cleanTimelinesPreviewHtml(rawHtml) {
+function cleanTimelinesPreviewHtml(rawHtml) {
     const html = String(rawHtml ?? '');
     if (!RE_HAS_GAL_MARKUP.test(html)) return null;
 
@@ -48,7 +49,7 @@ export function cleanTimelinesPreviewHtml(rawHtml) {
     working = working.replace(/\n/g, '<br>');
 
     const pillHtml = pills.length
-        ? `<div class="stge-tl-scene-pill">${pills.map(p => `<span>${p.replace(/</g, '&lt;')}</span>`).join(' · ')}</div>`
+        ? `<div class="stge-tl-scene-pill">${pills.map(p => `<span>${escapeHtml(p)}</span>`).join(' · ')}</div>`
         : '';
 
     return `${pillHtml}${working}`;

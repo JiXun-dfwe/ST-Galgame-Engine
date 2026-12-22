@@ -1,5 +1,6 @@
-import { DEFAULT_EXPRESSIONS, resolvePositionPercent, STAGE_DISTANCES, STAGE_FRAMES } from '../constants.js';
-import { fuzzyMatchTag, hasExactTagAlias, resolveBestExpressionMatch } from '../tag-matcher.js';
+import { getRequestHeaders } from '../st-context.js';
+import { DEFAULT_EXPRESSIONS, EXTENSION_NAME, isFirstPersonSpeaker, isOmniscientPov, POV_OMNISCIENT, POV_RESET_RE, resolvePositionPercent, STAGE_DISTANCES, STAGE_FRAMES } from '../constants.js';
+import { fuzzyMatchTag, hasExactTagAlias, resolveBestExpressionMatch, resolveSpriteWithTagMap } from '../tag-matcher.js';
 
 const EXPRESSION_SYNONYMS = Object.freeze({
     happy: ['joy', 'amusement', 'excitement', 'love'],
@@ -89,6 +90,7 @@ export const characterSpriteMethods = {
         if (ctx?.groupId && Array.isArray(ctx.groups)) {
             const group = ctx.groups.find(g => String(g.id) === String(ctx.groupId));
             if (group && Array.isArray(group.members)) {
+                const disabledSet = new Set(Array.isArray(group.disabled_members) ? group.disabled_members : []);
                 for (const memberAvatar of group.members) {
                     const idx = chars.findIndex(c => c.avatar === memberAvatar);
                     if (idx !== -1) {
@@ -99,6 +101,7 @@ export const characterSpriteMethods = {
                             actorId: `character:${ch.avatar}`,
                             folderName: this.resolveSpriteFolderName(ch.name, ch.avatar),
                             chid: idx,
+                            muted: disabledSet.has(memberAvatar),
                         });
                     }
                 }
@@ -111,6 +114,7 @@ export const characterSpriteMethods = {
                 actorId: `character:${ch.avatar}`,
                 folderName: this.resolveSpriteFolderName(ch.name, ch.avatar),
                 chid: ctx.characterId,
+                muted: false,
             });
         }
         return result;
@@ -120,7 +124,39 @@ export const characterSpriteMethods = {
      * Resolve a script speaker name (e.g. "白石千夏") to an active SillyTavern character
      * (even when the card is named "白石千夏 (Gal测试)").
      */
-    resolveCharacter(speaker) {
+    setPovSpeaker(speaker) {
+        const raw = String(speaker || '').trim();
+        if (!raw || POV_RESET_RE.test(raw) || isFirstPersonSpeaker(raw)) {
+            this._activePov = null;
+        } else {
+            this._activePov = isOmniscientPov(raw) ? POV_OMNISCIENT : raw;
+        }
+        return this._activePov;
+    },
+
+    getPovSpeaker() {
+        return this._activePov || null;
+    },
+
+    isActorVisibleOnStage(speaker) {
+        const actorId = this._resolveActorId?.(speaker);
+        if (!actorId) return false;
+        if (this._hiddenActorIds?.has(actorId)) return false;
+        if (this._shownActorIds?.has(actorId)) return true;
+        const st = this._actorStateMap?.get(actorId);
+        return Boolean(st?.visible);
+    },
+
+    resolvePovSpeaker(speaker) {
+        const raw = String(speaker || '').trim();
+        if (!raw) return raw;
+        if (isFirstPersonSpeaker(raw)) {
+            return (this._activePov && !isOmniscientPov(this._activePov)) ? this._activePov : (this.getUserActor()?.name || raw);
+        }
+        return raw;
+    },
+
+    resolveCharacter(speaker, _depth = 0) {
         const active = this.getActiveCharacters();
         const raw = String(speaker || '').trim();
         if (!raw) return active.length === 1 ? active[0] : null;
@@ -128,9 +164,17 @@ export const characterSpriteMethods = {
         const lower = raw.toLowerCase();
         const stripped = stripParentheticalSuffix(raw);
 
-        // 0. Check User / Persona first
+        // 0. Check first-person pronoun ("我" / "I" / "me") -> active @pov or default User Persona
         const ctx = this.getContext();
         const userActor = this.getUserActor();
+        if (isFirstPersonSpeaker(raw)) {
+            if (this._activePov && _depth < 2 && !isFirstPersonSpeaker(this._activePov) && !isOmniscientPov(this._activePov)) {
+                return this.resolveCharacter(this._activePov, _depth + 1);
+            }
+            return userActor || null;
+        }
+
+        // 0b. Check explicit User / Persona match
         const userName = String(userActor?.name || '').trim().toLowerCase();
         if (userActor && (lower === userName || lower === 'user' || lower === '{{user}}' || lower === 'persona' || stripped === userName)) {
             return userActor;
@@ -214,6 +258,9 @@ export const characterSpriteMethods = {
         const rawKey = charName.trim().toLowerCase();
         const rawFolder = String(folder || '').trim();
         let normalizedFolder = (!rawFolder || /^(?:default|\u9ed8\u8ba4|reset|off)$/i.test(rawFolder)) ? '' : rawFolder;
+        const hadLocalOverride = this._costumeOverrides.has(key) || this._costumeOverrides.has(rawKey);
+        const promeOverrides = this._getExtensionSettings()?.['Prome-VN-Extension']?.spriteFolderOverrides;
+        const hadPromeOverride = Boolean(resolved?.actorId && promeOverrides && Object.prototype.hasOwnProperty.call(promeOverrides, resolved.actorId));
 
         if (!normalizedFolder) {
             this._costumeOverrides.delete(key);
@@ -249,20 +296,15 @@ export const characterSpriteMethods = {
         this.invalidateSpriteCache(normalizedFolder || null);
         this.clearAppliedExpressionCache(resolved?.actorId || key);
 
-        const ctx = this.getContext();
-        const exec = ctx.executeSlashCommandsWithOptions;
-        if (typeof exec !== 'function') return;
+        if (!normalizedFolder && !hadLocalOverride && !hadPromeOverride) return true;
 
-        const safeFolder = normalizedFolder;
-        try {
-            if (this._isPromeActive() && ctx.SlashCommandParser?.commands?.['prome-costume']) {
-                const actorArg = resolved?.actorId ? `actor="${resolved.actorId}" ` : '';
-                await exec(`/prome-costume ${actorArg}${safeFolder}`, { handleParserErrors: false, showOutput: false });
-            } else if (ctx.SlashCommandParser?.commands?.['expression-folder-override']) {
-                const targetName = (resolved?.name || charName).replace(/"/g, '');
-                await exec(`/spriteoverride name="${targetName}" ${safeFolder}`, { handleParserErrors: false, showOutput: false });
-            }
-        } catch { /* ignore */ }
+        const actorId = this._resolveActorId?.(resolved?.name || charName);
+        const slot = actorId ? this._findActorSlot?.(actorId) : null;
+        if (slot && this._isSlotVisible?.(slot)) {
+            const prevExpr = this._lastAppliedExpression.get(actorId)?.expression || 'neutral';
+            await this.triggerExternalExpression(resolved?.name || charName, prevExpr, { force: true });
+        }
+        return true;
     },
 
     async getSpritesForFolder(folderName, forceRefresh = false) {
@@ -272,9 +314,10 @@ export const characterSpriteMethods = {
             const res = await fetch(`/api/sprites/get?name=${encodeURIComponent(folderName)}`, {
                 cache: forceRefresh ? 'no-cache' : 'default',
             });
-            const list = res.ok ? await res.json() : [];
+            if (!res.ok) return [];
+            const list = await res.json();
             const normalized = Array.isArray(list) ? list : [];
-            this.spriteCache.set(folderName, normalized);
+            if (normalized.length > 0) this.spriteCache.set(folderName, normalized);
             return normalized;
         } catch (err) {
             console.warn('[ST-Galgame-Engine] Failed to fetch sprites for', folderName, err);
@@ -308,12 +351,23 @@ export const characterSpriteMethods = {
         return resolveBestExpressionMatch(clean, available, { lastApplied });
     },
 
+    _getFolderSpriteTagMap(folderName) {
+        if (!folderName) return null;
+        const map = this._getExtensionSettings()?.[EXTENSION_NAME]?.spriteTagMap?.[folderName];
+        return (map && typeof map === 'object' && Object.keys(map).length > 0) ? map : null;
+    },
+
     async resolveSpriteUrl(charName, expression = 'neutral') {
         const resolved = this.resolveCharacter(charName);
         const folder = resolved
             ? this.resolveSpriteFolderName(resolved.name, resolved.avatar)
             : this.resolveSpriteFolderName(charName);
         const sprites = await this.getSpritesForFolder(folder);
+        const folderTagMap = this._getFolderSpriteTagMap(folder);
+        if (sprites.length > 0 && folderTagMap) {
+            const hit = resolveSpriteWithTagMap(expression, sprites, folderTagMap);
+            if (hit?.sprite?.path) return hit.sprite.path;
+        }
         const target = (await this.resolveBestExpression(charName, expression)).toLowerCase();
 
         if (sprites.length > 0) {
@@ -349,9 +403,7 @@ export const characterSpriteMethods = {
         formData.append('avatar', file);
         formData.append('spriteName', spriteName || label);
 
-        const headers = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders({ omitContentType: true })
-            : {};
+        const headers = getRequestHeaders({}, { omitContentType: true });
 
         const res = await fetch('/api/sprites/upload', {
             method: 'POST',
@@ -379,9 +431,7 @@ export const characterSpriteMethods = {
             throw new Error('缺少角色目录名或立绘名称');
         }
         const ctx = this.getContext();
-        const headers = typeof ctx.getRequestHeaders === 'function'
-            ? ctx.getRequestHeaders()
-            : { 'Content-Type': 'application/json' };
+        const headers = getRequestHeaders();
         const res = await fetch('/api/sprites/delete', {
             method: 'POST',
             headers,
@@ -413,69 +463,70 @@ export const characterSpriteMethods = {
         return true;
     },
 
-    async triggerExternalExpression(speaker, expression, { force = false } = {}) {
+    async triggerExternalExpression(speaker, expression, { force = false, instant = false } = {}) {
         if (!expression) return false;
-        const ctx = this.getContext();
         const resolved = this.resolveCharacter(speaker);
         const folder = resolved
             ? this.resolveSpriteFolderName(resolved.name, resolved.avatar)
             : this.resolveSpriteFolderName(speaker);
         if (!folder) return false;
 
-        // Silently bail out if this character has no local sprites at all (prevents SillyTavern/Prome warning toasts)
-        const available = await this.getAvailableExpressionLabels(resolved?.name || speaker);
-        if (!available.length) return false;
+        const sprites = await this.getSpritesForFolder(folder);
+        if (!sprites.length) return false;
 
-        const actorKey = resolved?.actorId || (folder || speaker || 'default').toLowerCase();
-        const prev = this._lastAppliedExpression.get(actorKey);
+        const actorId = this._resolveActorId?.(resolved?.name || speaker) || (folder || speaker || 'default').toLowerCase();
+        const prev = this._lastAppliedExpression.get(actorId);
+        const slot = this._findActorSlot?.(actorId);
+        const hasRenderedImg = Boolean(slot?.querySelector('.stge-actor-sprite[src]'));
+        const folderTagMap = this._getFolderSpriteTagMap(folder);
+
+        if (folderTagMap) {
+            const currentSrc = slot?.querySelector('.stge-actor-sprite:not(.stge-sprite-incoming)')?.getAttribute('src') || '';
+            const hit = resolveSpriteWithTagMap(expression, sprites, folderTagMap, { lastAppliedPath: currentSrc });
+            const matchedKey = hit?.matchedKey || '';
+            if (!force && hasRenderedImg && prev && prev.folder === folder && prev.expression === matchedKey) {
+                return true;
+            }
+            if (!hit?.sprite?.path) return false;
+            const ok = await this.renderActorSprite(resolved?.name || speaker, hit.sprite.path, { instant });
+            if (ok) {
+                this._lastAppliedExpression.set(actorId, { folder, expression: matchedKey });
+            }
+            return ok;
+        }
+
         const bestExpr = await this.resolveBestExpression(resolved?.name || speaker, expression, {
             lastApplied: prev?.folder === folder ? prev.expression : '',
         });
-        if (!force && prev && prev.folder === folder && prev.expression.toLowerCase() === bestExpr.toLowerCase()) {
+        if (!force && hasRenderedImg && prev && prev.folder === folder && prev.expression.toLowerCase() === bestExpr.toLowerCase()) {
             return true;
         }
 
-        // Route 1: Prome-VN-Extension active
-        if (this._isPromeActive() && ctx.SlashCommandParser?.commands?.['prome-expression']) {
-            const exec = ctx.executeSlashCommandsWithOptions;
-            if (typeof exec === 'function') {
-                const actorArg = resolved?.actorId ? `actor="${resolved.actorId}" ` : '';
-                try {
-                    await exec(`/prome-expression ${actorArg}${bestExpr}`, { handleParserErrors: false, showOutput: false });
-                    this._lastAppliedExpression.set(actorKey, { folder, expression: bestExpr });
-                    return true;
-                } catch { /* fall through */ }
-            }
+        const targetLower = bestExpr.toLowerCase();
+        const exact = sprites.filter(sp => sp.label?.toLowerCase() === targetLower);
+        let chosen = null;
+        if (exact.length > 0) {
+            const currentSrc = slot?.querySelector('.stge-actor-sprite:not(.stge-sprite-incoming)')?.getAttribute('src') || '';
+            const pool = exact.length > 1 ? exact.filter(sp => sp.path !== currentSrc) : exact;
+            const pickFrom = pool.length > 0 ? pool : exact;
+            chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+        } else {
+            chosen = sprites.find(sp => { const l = sp.label?.toLowerCase(); return l === 'neutral' || l === '平静'; }) || sprites[0];
         }
+        if (!chosen?.path) return false;
 
-        // Native SillyTavern expressions extension only renders AI character sprites; skip for user persona
-        if (resolved?.isUser) return false;
-
-        // Route 2: Direct SillyTavern native expressions module call
-        const exprMod = await this._loadNativeExpressionsModule();
-        if (typeof exprMod?.sendExpressionCall === 'function' && folder) {
-            try {
-                await exprMod.sendExpressionCall(folder, bestExpr, { force: true });
-                this._lastAppliedExpression.set(actorKey, { folder, expression: bestExpr });
-                return true;
-            } catch { /* fall through */ }
+        const ok = await this.renderActorSprite(resolved?.name || speaker, chosen.path, { instant });
+        if (ok) {
+            this._lastAppliedExpression.set(actorId, { folder, expression: bestExpr });
         }
-
-        // Route 3: Slash command fallback
-        if (typeof ctx.executeSlashCommandsWithOptions === 'function') {
-            try {
-                await ctx.executeSlashCommandsWithOptions(`/emote ${bestExpr}`, { handleParserErrors: false, showOutput: false });
-                this._lastAppliedExpression.set(actorKey, { folder, expression: bestExpr });
-                return true;
-            } catch { /* ignore */ }
-        }
-        return false;
+        return ok;
     },
 
     getSpeakerAvatarUrl(speaker) {
         const ctx = this.getContext();
         const resolved = this.resolveCharacter(speaker);
-        if (!resolved) return { name: speaker, avatarUrl: null };
+        const fallbackName = this.resolvePovSpeaker(speaker) || speaker;
+        if (!resolved) return { name: fallbackName, avatarUrl: null };
         if (resolved.isUser) {
             const toPersonaThumb = (file) => {
                 if (!file) return null;
@@ -487,18 +538,13 @@ export const characterSpriteMethods = {
             if (ctx?.user_avatar) {
                 avatarUrl = toPersonaThumb(ctx.user_avatar);
             }
-            if (!avatarUrl) {
+            if (!avatarUrl && typeof document !== 'undefined') {
                 const selContainer = document.querySelector('#user_avatar_block .avatar-container.selected');
                 const selFile = selContainer?.getAttribute('data-avatar-id') || selContainer?.getAttribute('data-avatar');
                 const selImg = selContainer?.querySelector('img')?.getAttribute('src');
                 avatarUrl = selImg || toPersonaThumb(selFile) || null;
             }
-            if (!avatarUrl) {
-                const userSlot = document.querySelector('#prome-stage .prome-actor-slot[data-actor-id^="persona:"]');
-                const personaFile = userSlot?.getAttribute('data-actor-id')?.slice('persona:'.length);
-                if (personaFile) avatarUrl = toPersonaThumb(personaFile);
-            }
-            if (!avatarUrl) {
+            if (!avatarUrl && typeof document !== 'undefined') {
                 const domUserImg = document.querySelector('#chat .mes[is_user="true"] .mesAvatarWrapper .avatar img');
                 avatarUrl = domUserImg?.getAttribute('src') || null;
             }
@@ -535,141 +581,119 @@ export const characterSpriteMethods = {
         if (imgEl && mesEl.dataset.stgeOrigAvatar === undefined) mesEl.dataset.stgeOrigAvatar = imgEl.getAttribute('src') || '';
         if (nameEl && mesEl.dataset.stgeOrigName === undefined) mesEl.dataset.stgeOrigName = nameEl.textContent || '';
         if (!speaker) {
-            if (imgEl && mesEl.dataset.stgeOrigAvatar) imgEl.src = mesEl.dataset.stgeOrigAvatar;
-            if (nameEl && mesEl.dataset.stgeOrigName !== undefined) nameEl.textContent = mesEl.dataset.stgeOrigName;
-            mesEl.classList.toggle('stge-is-narration', Boolean(hideNarrator));
+            const shouldHide = Boolean(hideNarrator);
+            mesEl.classList.remove('stge-no-speaker-avatar');
+            mesEl.classList.toggle('stge-is-narration', shouldHide);
+            if (!shouldHide) {
+                if (imgEl && mesEl.dataset.stgeOrigAvatar) imgEl.src = mesEl.dataset.stgeOrigAvatar;
+                if (nameEl && mesEl.dataset.stgeOrigName !== undefined) nameEl.textContent = mesEl.dataset.stgeOrigName;
+            }
             return true;
         }
         mesEl.classList.remove('stge-is-narration');
         const { name, avatarUrl } = this.getSpeakerAvatarUrl(speaker);
         if (nameEl && name) nameEl.textContent = name;
-        if (imgEl) {
-            if (avatarUrl) imgEl.src = avatarUrl;
-            else if (mesEl.dataset.stgeOrigAvatar) imgEl.src = mesEl.dataset.stgeOrigAvatar;
+        if (avatarUrl) {
+            mesEl.classList.remove('stge-no-speaker-avatar');
+            if (imgEl) imgEl.src = avatarUrl;
+        } else {
+            mesEl.classList.add('stge-no-speaker-avatar');
         }
         return true;
     },
 
     async restoreSpritesFromSnapshot(snapshot, { force = true } = {}) {
+        this.setPovSpeaker(snapshot?.pov || null);
         const sprites = snapshot?.activeSprites;
         const entries = (sprites && typeof sprites === 'object') ? Object.entries(sprites) : [];
         const targetVisibleIds = new Set();
         const targetInfoByActorId = new Map();
-        let hasVisibleNative = false;
 
         for (const [speaker, info] of entries) {
             if (info?.visible === false) continue;
-            const resolved = this.resolveCharacter(speaker);
-            const actorId = this._resolvePromeActorId(speaker) || (resolved?.isUser ? 'persona' : null);
+            const actorId = this._resolveActorId(speaker);
             if (actorId) {
                 targetVisibleIds.add(actorId);
-                targetInfoByActorId.set(actorId, info || {});
+                targetInfoByActorId.set(actorId, { speaker, ...(info || {}) });
             }
-            if (!resolved?.isUser) hasVisibleNative = true;
         }
 
-        // Synchronously align whitelist & layout in-place (without clearing stage layout first)
-        // so already-visible target sprites never jump back to default center or flash.
-        const allEnterExit = ['stge-prome-fade-in', 'stge-enter-slide-left', 'stge-enter-slide-right', 'stge-exit-slide-left', 'stge-exit-slide-right'];
+        const allEnterExit = ['stge-actor-fade-in', 'stge-stage-fade-in', 'stge-enter-slide-left', 'stge-enter-slide-right', 'stge-exit-fade', 'stge-exit-slide-left', 'stge-exit-slide-right'];
         this._allSpritesHidden = true;
         this._shownActorIds.clear();
         this._hiddenActorIds.clear();
         for (const id of targetVisibleIds) this._shownActorIds.add(id);
-        this._ensurePromeStageObserver();
 
-        const promeStage = document.getElementById('prome-stage');
-        const nativeHolder = document.querySelector('#expression-holder, .expression-holder');
-        if (promeStage) promeStage.classList.add('stge-no-transition');
-        if (nativeHolder) nativeHolder.classList.add('stge-no-transition');
+        const stage = this._ensureStage();
+        if (stage) stage.classList.add('stge-no-transition');
 
-        document.querySelectorAll('#prome-stage .prome-actor-slot').forEach((slot) => {
-            if (slot._stgeExitTimer) { clearTimeout(slot._stgeExitTimer); slot._stgeExitTimer = null; }
-            if (slot._stgeEnterTimer) { clearTimeout(slot._stgeEnterTimer); slot._stgeEnterTimer = null; }
-            const actorId = slot.dataset.actorId || '';
-            if (this._isActorIdShown(actorId)) {
-                slot.classList.remove('stge-prome-hidden', ...allEnterExit);
-                slot.classList.add('stge-prome-visible');
-                const info = targetInfoByActorId.get(actorId) || (actorId.startsWith('persona:') ? targetInfoByActorId.get('persona') : null);
-                const pct = info?.position ? resolvePositionPercent(info.position) : null;
-                if (pct !== null) {
-                    slot.dataset.stgePos = String(info.position).trim().toLowerCase();
-                    slot.dataset.stgeTargetX = String(pct);
+        if (stage) {
+            stage.querySelectorAll('.stge-actor-slot').forEach((slot) => {
+                if (slot._stgeExitTimer) { clearTimeout(slot._stgeExitTimer); slot._stgeExitTimer = null; }
+                if (slot._stgeEnterTimer) { clearTimeout(slot._stgeEnterTimer); slot._stgeEnterTimer = null; }
+                slot._stgePendingEnterCls = null;
+                const actorId = slot.dataset.actorId || '';
+                if (targetVisibleIds.has(actorId)) {
+                    const info = targetInfoByActorId.get(actorId) || {};
+                    const st = this._getActorState(actorId);
+                    st.visible = true;
+                    const pct = info.position ? resolvePositionPercent(info.position) : null;
+                    st.position = pct !== null ? String(info.position).trim().toLowerCase() : null;
+                    st.targetX = pct;
+                    const dist = info.distance ? String(info.distance).trim().toLowerCase() : 'normal';
+                    st.distance = STAGE_DISTANCES.includes(dist) ? dist : 'normal';
+                    const frm = info.frame ? String(info.frame).trim().toLowerCase() : 'bust';
+                    st.frame = STAGE_FRAMES.includes(frm) ? frm : 'bust';
+                    st.silhouette = Boolean(info.silhouette);
+                    this._applyStateToSlot(slot, st);
+                    slot.classList.remove('stge-actor-hidden', ...allEnterExit);
+                    slot.classList.add('stge-actor-visible');
                 } else {
-                    delete slot.dataset.stgePos;
-                    delete slot.dataset.stgeTargetX;
-                    slot.style.removeProperty('--stge-pos-x');
+                    slot.classList.remove('stge-actor-visible', 'stge-sprite-focus', 'stge-sprite-defocus', ...allEnterExit);
+                    slot.classList.add('stge-actor-hidden');
+                    if (actorId) {
+                        this._hiddenActorIds.add(actorId);
+                        if (this._actorStateMap?.has(actorId)) this._actorStateMap.get(actorId).visible = false;
+                    }
                 }
-                const dist = info?.distance ? String(info.distance).trim().toLowerCase() : '';
-                if (STAGE_DISTANCES.includes(dist)) {
-                    slot.dataset.stgeDist = dist;
-                } else {
-                    delete slot.dataset.stgeDist;
-                }
-                const frm = info?.frame ? String(info.frame).trim().toLowerCase() : 'bust';
-                slot.dataset.stgeFrame = STAGE_FRAMES.includes(frm) ? frm : 'bust';
-                if (info?.silhouette) {
-                    slot.dataset.stgeSilhouette = 'on';
-                } else {
-                    delete slot.dataset.stgeSilhouette;
-                }
-            } else {
-                slot.classList.remove('stge-prome-visible', ...allEnterExit);
-                slot.classList.add('stge-prome-hidden');
-                delete slot.dataset.stgePos;
-                delete slot.dataset.stgeTargetX;
-                delete slot.dataset.stgeDist;
-                delete slot.dataset.stgeSilhouette;
-                slot.style.removeProperty('--stge-pos-x');
-                if (actorId) this._hiddenActorIds.add(actorId);
-            }
-        });
-        if (!hasVisibleNative) {
-            const holder = document.querySelector('#expression-holder, .expression-holder');
-            if (holder) {
-                holder.style.display = 'none';
-                delete holder.dataset.stgePos;
-                delete holder.dataset.stgeDist;
-                delete holder.dataset.stgeFrame;
-                delete holder.dataset.stgeSilhouette;
-                holder.style.removeProperty('--stge-pos-x');
-            }
+            });
         }
-        this._syncPromeStageLayout();
-        if (promeStage) void promeStage.offsetWidth;
-        if (nativeHolder) void nativeHolder.offsetWidth;
+
+        if (entries.length > 0) {
+            await Promise.all(entries.map(async ([speaker, info]) => {
+                if (info?.costume !== undefined) {
+                    await this.setCostumeOverride(speaker, info.costume || null);
+                }
+                if (info?.visible === false) {
+                    await this.setSpriteVisibility(speaker, false, null, null, null, { transition: 'none', instant: true });
+                    return;
+                }
+                await this.setSpriteVisibility(speaker, true, info?.expression || 'neutral', info?.position || null, info?.distance || null, {
+                    transition: 'none',
+                    instant: true,
+                    silhouette: Boolean(info?.silhouette),
+                    frame: info?.frame || 'bust',
+                });
+            }));
+        }
+
+        this._syncStageLayout();
+        if (snapshot?.lastSpeaker && snapshot.activeSprites?.[snapshot.lastSpeaker]?.visible !== false) {
+            await this.focusStageSpeaker(snapshot.lastSpeaker);
+        } else {
+            await this.focusStageSpeaker(null);
+        }
+
+        if (stage) void stage.offsetWidth;
         const releaseNoTransition = () => {
-            if (promeStage) promeStage.classList.remove('stge-no-transition');
-            if (nativeHolder) nativeHolder.classList.remove('stge-no-transition');
+            if (stage) stage.classList.remove('stge-no-transition');
         };
         if (typeof requestAnimationFrame === 'function') {
             requestAnimationFrame(() => requestAnimationFrame(releaseNoTransition));
         } else {
             setTimeout(releaseNoTransition, 32);
         }
-
-        if (entries.length === 0) return;
-        await Promise.all(entries.map(async ([speaker, info]) => {
-            if (info?.costume !== undefined) {
-                await this.setCostumeOverride(speaker, info.costume || null);
-            }
-            if (info?.visible === false) {
-                await this.setSpriteVisibility(speaker, false);
-                return;
-            }
-            await this.setSpriteVisibility(speaker, true, null, info?.position || null, info?.distance || null, {
-                transition: 'none',
-                silhouette: Boolean(info?.silhouette),
-            });
-            this.setSpriteFrame(speaker, info?.frame || 'bust');
-            if (info?.expression) {
-                await this.triggerExternalExpression(speaker, info.expression, { force });
-            }
-        }));
-        if (snapshot?.lastSpeaker && snapshot.activeSprites?.[snapshot.lastSpeaker]?.visible !== false) {
-            await this.focusPromeSpeaker(snapshot.lastSpeaker);
-        }
     },
-
     async preloadExpressionsForCues(cues) {
         if (!Array.isArray(cues) || cues.length === 0 || typeof Image === 'undefined') return;
         const pairs = new Map();

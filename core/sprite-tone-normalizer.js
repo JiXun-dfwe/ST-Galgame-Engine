@@ -1,4 +1,4 @@
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+import { clamp } from './utils.js';
 const round3 = (v) => Math.round(v * 1000) / 1000;
 
 export function computeImageToneStats(rgba, { alphaThreshold = 128 } = {}) {

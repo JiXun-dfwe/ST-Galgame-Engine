@@ -6,7 +6,8 @@ import { FloorController } from './floor-controller.js';
  * to the shared `FloorController` state machine.
  */
 export class StreamingPlayer {
-    constructor({ onCue, onProgress, getSettings }) {
+    constructor({ onCue, onProgress, onFloorEndStateChange, getSettings }) {
+        this.onFloorEndStateChange = onFloorEndStateChange;
         this.onCue = onCue;
         this.onProgress = onProgress;
         this.getSettings = getSettings;
@@ -15,6 +16,7 @@ export class StreamingPlayer {
         this.mesId = null;
         this.rootEl = null;
         this.textEl = null;
+        this._hostMesEl = null;
 
         this.controller = new FloorController({
             setText: (text) => {
@@ -42,12 +44,18 @@ export class StreamingPlayer {
                 }
             },
             getTypewriterSpeed: () => this.getSettings()?.typewriterSpeed || 36,
+            onFloorEndStateChange: (isEnd) => {
+                if (this.mesId !== null) {
+                    this.onFloorEndStateChange?.(this.mesId, Boolean(isEnd));
+                }
+            },
             isTtsEnabled: () => {
                 const tts = this.getSettings()?.tts;
                 const mode = tts?.generationMode || (tts?.streamPreload === false ? 'n_plus_1' : 'stream_preload');
                 return Boolean(tts?.enabled) && mode !== 'manual';
             },
             isLatestFloor: () => window.STGalgameEngine?.isLatestFloor?.(this.mesId) ?? true,
+            onReachStart: () => window.STGalgameEngine?.retreatToPrevFloor?.(this.mesId) ?? false,
             onRewindBase: () => window.STGalgameEngine?.rewindFloorBase?.(this.mesId),
             onSkipStateChange: (enabled) => window.STGalgameEngine?.syncSkipState?.(enabled),
         });
@@ -104,6 +112,24 @@ export class StreamingPlayer {
 
         const root = this._ensureDom();
         const isNewHost = root.parentElement !== mesText;
+        if (this._hostMesEl && this._hostMesEl !== mesEl) {
+            this._hostMesEl.classList.remove('stge-is-streaming');
+        }
+        if (!mesEl.classList.contains('stge-is-streaming')) {
+            const cs = getComputedStyle(mesText);
+            if (cs.fontSize && parseFloat(cs.fontSize) > 0) {
+                root.style.setProperty('--stge-stream-font-size', cs.fontSize);
+            }
+            if (cs.lineHeight && cs.lineHeight !== 'normal') {
+                root.style.setProperty('--stge-stream-line-height', cs.lineHeight);
+                if (this.textEl) {
+                    this.textEl.style.lineHeight = cs.lineHeight;
+                    this.textEl.style.minHeight = cs.lineHeight;
+                }
+            }
+            mesEl.classList.add('stge-is-streaming');
+        }
+        this._hostMesEl = mesEl;
         for (const child of Array.from(mesText.childNodes)) {
             if (child === root) continue;
             if (child.nodeType === Node.ELEMENT_NODE) {
@@ -153,6 +179,10 @@ export class StreamingPlayer {
     teardown() {
         this.controller.stopTimers();
         this.controller.streaming = false;
+        if (this._hostMesEl) {
+            this._hostMesEl.classList.remove('stge-is-streaming');
+            this._hostMesEl = null;
+        }
         this.active = false;
         if (this.rootEl && this.rootEl.parentElement) {
             this.rootEl.parentElement.removeChild(this.rootEl);
@@ -167,6 +197,11 @@ export class StreamingPlayer {
     goPrev() {
         if (!this.active) return;
         this.controller.goPrev();
+    }
+
+    jumpToLastBlocking() {
+        if (!this.active) return false;
+        return this.controller.jumpToLastBlocking();
     }
 
     resolveChoice(key, label) {

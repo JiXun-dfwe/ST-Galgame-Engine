@@ -2,7 +2,7 @@ export const EXTENSION_NAME = 'ST-Galgame-Engine';
 export const SNAPSHOT_KEY = 'galgameSnapshot';
 
 import { AT_DIRECTIVE_NAMES, AUTO_RESET_DIRECTIVES, STAGE_POSITIONS, TRANSITION_PRESETS, DIRECTIVE_TOGGLE_DEFS, DEFAULT_ENABLED_DIRECTIVES, getChatScopeInfo, getScopedDirectiveConfig } from './directive-registry.js';
-export { AT_DIRECTIVE_NAMES, AUTO_RESET_DIRECTIVES, STAGE_POSITIONS, TRANSITION_PRESETS, DIRECTIVE_TOGGLE_DEFS, DEFAULT_ENABLED_DIRECTIVES, getChatScopeInfo, getScopedDirectiveConfig };
+export { AT_DIRECTIVE_NAMES, AUTO_RESET_DIRECTIVES, TRANSITION_PRESETS, DIRECTIVE_TOGGLE_DEFS, DEFAULT_ENABLED_DIRECTIVES, getChatScopeInfo, getScopedDirectiveConfig };
 
 export const CUE_TYPE = Object.freeze({
     BG: 'bg',
@@ -19,6 +19,7 @@ export const CUE_TYPE = Object.freeze({
     FRAME: 'frame',
     SILHOUETTE: 'silhouette',
     PORTRAIT: 'portrait',
+    POV: 'pov',
     CAMERA: 'camera',
     SHAKE: 'shake',
     FLASH: 'flash',
@@ -48,6 +49,7 @@ export const CUE_TYPE = Object.freeze({
     VAR: 'var',
     SLASH: 'slash',
     JUMP: 'jump',
+    NODE: 'node',
     ENDING: 'ending',
     GHOST_TYPE: 'ghost_type',
     UI_HIJACK: 'ui_hijack',
@@ -71,7 +73,20 @@ export const CUE_TYPE = Object.freeze({
     NARRATION: 'narration',
 });
 
-export const STAGE_POSITION_X = Object.freeze({
+const FIRST_PERSON_SPEAKER_RE = /^(我|i|me)$/i;
+export const POV_RESET_RE = /^(off|reset|user|default|none|恢复|还原|重置|默认|主角|玩家)$/i;
+export const POV_OMNISCIENT = 'omniscient';
+const POV_OMNISCIENT_RE = /^(omniscient|god|observer|third|3rd|上帝|上帝视角|全知|全知视角|群像|第三人称|旁观)$/i;
+
+export function isFirstPersonSpeaker(speaker) {
+    return FIRST_PERSON_SPEAKER_RE.test(String(speaker || '').trim());
+}
+
+export function isOmniscientPov(pov) {
+    return POV_OMNISCIENT_RE.test(String(pov || '').trim());
+}
+
+const STAGE_POSITION_X = Object.freeze({
     far_left: 12,
     left: 24,
     center_left: 37,
@@ -475,18 +490,18 @@ export const DEFAULT_EXPRESSIONS = Object.freeze([
 ]);
 
 export const WORKBENCH_CORE_EXPRESSIONS = Object.freeze([
-    { id: '平静', label: '平静', prompt: '平静自然的表情，神态放松温和，注视镜头' },
-    { id: '开心', label: '开心', prompt: '明朗愉快的笑容，眼睛弯起，温暖开心的表情' },
-    { id: '害羞', label: '害羞', prompt: '双颊泛红，害羞局促的表情，视线微微躲闪' },
-    { id: '惊讶', label: '惊讶', prompt: '眼睛睁大，惊讶吃惊的表情，嘴唇微张' },
-    { id: '生气', label: '生气', prompt: '眉头紧锁，生气恼怒的表情，眼神锐利' },
-    { id: '悲伤', label: '悲伤', prompt: '眼神垂落，悲伤低落的表情，嘴角微抿' },
-    { id: '爱慕', label: '爱慕', prompt: '含情脉脉的注视，柔和红晕，温柔爱意的微笑' },
-    { id: '害怕', label: '害怕', prompt: '惊恐害怕的表情，眉毛紧绷，眼神不安' },
-    { id: '困惑', label: '困惑', prompt: '微微歪头，困惑不解的表情，眼神疑惑' },
-    { id: '愉悦', label: '愉悦', prompt: '俏皮轻笑，带点调侃与愉悦的表情' },
-    { id: '紧张', label: '紧张', prompt: '紧张忐忑的表情，额角微汗，神情拘谨' },
-    { id: '自豪', label: '自豪', prompt: '自信自豪的微笑，微微扬起下巴，眼神闪亮' },
+    { id: '平静', label: '平静', prompt: '平静自然的表情，神态放松温和，注视镜头；双肩放松，站姿自然舒展' },
+    { id: '开心', label: '开心', prompt: '明朗愉快的笑容，眼睛弯起，温暖开心的表情；身体微微前倾，双手轻快微抬或自然展开' },
+    { id: '害羞', label: '害羞', prompt: '双颊泛红，害羞局促的表情，视线微微躲闪；双肩略微内收，双手在身前轻绞或轻捏衣角/发梢' },
+    { id: '惊讶', label: '惊讶', prompt: '眼睛睁大，惊讶吃惊的表情，嘴唇微张；身体轻微后仰，双手微抬护在胸前' },
+    { id: '生气', label: '生气', prompt: '眉头紧锁，生气恼怒的表情，眼神锐利；双臂抱胸或一手叉腰，肩膀微向前倾' },
+    { id: '悲伤', label: '悲伤', prompt: '眼神垂落，悲伤低落的表情，嘴角微抿；双肩低垂，一手轻按胸口或垂在身侧微攥' },
+    { id: '爱慕', label: '爱慕', prompt: '含情脉脉的注视，柔和红晕，温柔爱意的微笑；头部轻倾，双手交叠轻置于胸前' },
+    { id: '害怕', label: '害怕', prompt: '惊恐害怕的表情，眉毛紧绷，眼神不安；双肩缩紧微侧身，双手紧握或护在身前' },
+    { id: '困惑', label: '困惑', prompt: '微微歪头，困惑不解的表情，眼神疑惑；一手轻托下巴或轻点脸颊' },
+    { id: '愉悦', label: '愉悦', prompt: '俏皮轻笑，带点调侃与愉悦的表情；微侧肩站立，一手叉腰或轻抬指尖' },
+    { id: '紧张', label: '紧张', prompt: '紧张忐忑的表情，额角微汗，神情拘谨；双肩微绷，双手在身前交握略显局促' },
+    { id: '自豪', label: '自豪', prompt: '自信自豪的微笑，微微扬起下巴，眼神闪亮；挺胸抬头，一手叉腰或轻按胸口' },
 ]);
 
 export const STANDARD_BGM_TAGS = Object.freeze([
@@ -506,10 +521,13 @@ export const STANDARD_SFX_TAGS = Object.freeze([
 ]);
 
 
-export const DEFAULT_SPRITE_BASE_PROMPT = '视觉小说角色立绘，上半身半身像，保持角色设定一致，服装与发型完全相同，纯亮绿色色键背景（#00FF00），居中构图，无文字，无水印';
+export const DEFAULT_SPRITE_BASE_PROMPT = '视觉小说角色立绘，标准全身图，保持角色五官、发型、发色与服装完全一致；允许并自然呈现符合当前情绪的头颈姿态、肩部与手部动作变化，同时保持角色居中锚点与下半身构图稳定，透明背景（PNG 透明底，已完整抠图无背景），无文字，无水印';
+
+export const DEFAULT_ILLUST_TO_SPRITE_PROMPT = '将参考插画中的主要角色提取并重绘为标准视觉小说角色立绘：完全去除原图背景、场景环境、杂物、光斑与环境色偏，改为均匀干净的棚拍柔和打光；严格保持原角色的五官、瞳色、发型发色、服装款式、配饰与原画风高度一致；正面或微侧身自然站姿，标准全身构图，人物居中且头顶留白完整不裁切，透明背景（已完整抠图的 PNG 透明底），边缘干净利落，无文字，无水印';
 
 export const DEFAULT_SETTINGS = Object.freeze({
     enabled: false,
+    proxyBaseUrl: '',
     enhanceWaifuMode: true,
     autoSpriteLighting: true,
     mouseParallax: false,
@@ -525,6 +543,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     choiceNudgeRole: 'system', // 'system' | 'user' | 'assistant'
     choiceNudgeSoftTemplate: '',
     choiceNudgeHardTemplate: '',
+    storyExitPromptTemplate: '',
     singleFloorMode: false,
     autoSyncRegexPresets: true,
     injectPrompt: true,
@@ -538,15 +557,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
     stageStatePosition: 'follow', // 'follow' | 'in_chat' | 'before_chat' | 'system_top'
     stageStateDepth: 1,
     stageStateRole: 'system', // 'system' | 'user' | 'assistant'
-    varBridgeMvu: true,
-    injectVarState: true,
-    varStatePosition: 'follow_stage', // 'follow_stage' | 'in_chat' | 'before_chat' | 'system_top'
-    varStateDepth: 1,
-    varStateRole: 'system', // 'system' | 'user' | 'assistant'
-    varStateTemplate: '',
-    varSchemaEntries: [],
-    varRulesText: '',
-    includeNativeLocalVars: true,
     enabledDirectives: { ...DEFAULT_ENABLED_DIRECTIVES },
     directivePromptOverrides: {},
     stageStateTemplate: '',
@@ -580,6 +590,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     bgSearchEmptyOnly: true,
     fuzzyTagMatch: true,
     omitPromptResourceTags: false,
+    omitPromptBgTags: false,
+    omitPromptAudioTags: false,
     omitPromptExpressions: false,
     audioSourceModes: { bgm: 'pool', amb: 'pool', sfx: 'pool' },
     freesoundApiKey: '',
@@ -589,6 +601,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     atAutocompleteAlways: true,
     scopedConfigs: {},
     characterCostumes: {},
+    spriteTagMap: {},
     audioVolume: { master: 0.85, bgm: 0.45, amb: 0.35, sfx: 0.8, tts: 0.95 },
     audioMuted: false,
     audioDuckingEnabled: true,
@@ -629,7 +642,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     spriteBasePrompt: DEFAULT_SPRITE_BASE_PROMPT,
     bgRemover: {
         mode: 'chromakey',
-        keyColor: '#00FF00',
+        keyColor: 'transparent',
         tolerance: 42,
         feather: 14,
         spillSuppression: 0.5,
@@ -648,7 +661,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     },
 });
 
-export function deepMergeDefaults(target, defaults = DEFAULT_SETTINGS) {
+function deepMergeDefaults(target, defaults = DEFAULT_SETTINGS) {
     if (!target || typeof target !== 'object') return structuredClone(defaults);
     const out = Array.isArray(defaults) ? [...target] : { ...target };
     for (const [key, defVal] of Object.entries(defaults)) {
@@ -952,6 +965,13 @@ export function renderChoiceNudgeTemplate(template, { streak = 0, threshold = 0,
         .replace(/\{\{\s*level\s*\}\}/gi, String(level));
 }
 
+export const DEFAULT_STORY_EXIT_PROMPT_TEMPLATE = [
+    '当剧情推进并满足以下任一分岔/转场条件时，可用两种方式切换至下一幕（切勿编造列表外的节点 ID）：',
+    '1) 推荐：在 @choice 选项末尾标注目标节点，如 `@choice(A: 选项文案 -> 目标节点ID, B: ...)`（可搭配 @show_if/@hide_if/@lock，玩家点击即切幕）；',
+    '2) 或在 <vn_script> 内直接输出 `@node(目标节点ID)`（每轮最多一次，可放在 @branch 分支块内）。',
+    '{{exits_list}}',
+].join('\n');
+
 export const DEFAULT_TAKEOVER_BRANCH_PROMPT = [
     '[分支承接] 玩家刚刚在「{{anchor}}」选择了：「{{pickedOption}}」。',
     '请只基于玩家实际选中的分支继续向后推进剧情，切勿复述上一楼台词或提及未选中的分支。',
@@ -981,11 +1001,11 @@ export function getScopedPromptTemplates(settings, ctx = null) {
         cgRulePrompt: pick(pt?.cgRulePrompt, settings?.cg?.rulePrompt),
         audioRuleTemplate: pick(pt?.audioRuleTemplate, settings?.audioRuleTemplate),
         stageStateTemplate: pick(pt?.stageStateTemplate, settings?.stageStateTemplate),
-        varStateTemplate: pick(pt?.varStateTemplate, settings?.varStateTemplate),
         takeoverContinuePrompt: pick(pt?.takeoverContinuePrompt, settings?.takeoverContinuePrompt),
         takeoverBranchPrompt: pick(pt?.takeoverBranchPrompt, settings?.takeoverBranchPrompt),
         choiceNudgeSoftTemplate: pick(pt?.choiceNudgeSoftTemplate, settings?.choiceNudgeSoftTemplate),
         choiceNudgeHardTemplate: pick(pt?.choiceNudgeHardTemplate, settings?.choiceNudgeHardTemplate),
+        storyExitPromptTemplate: pick(pt?.storyExitPromptTemplate, settings?.storyExitPromptTemplate),
         scopeKey: activeKey,
         scopeLabel: activeLabel,
         isScoped: Boolean(pt && Object.values(pt).some(v => typeof v === 'string' && v.trim())),
@@ -1018,3 +1038,5 @@ export function renderTakeoverPromptTemplate(template, { pickedOption = '', anch
         .replace(/\{\{\s*pickedOption\s*\}\}/gi, String(pickedOption || ''))
         .replace(/\{\{\s*anchor\s*\}\}/gi, String(anchor || '当前场景'));
 }
+
+export { STAGE_POSITIONS };

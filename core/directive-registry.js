@@ -1,7 +1,7 @@
 export const TRANSITION_PRESETS = Object.freeze(['crossfade', 'fade_black', 'fade_white', 'blur_dissolve', 'wipe_left', 'wipe_right', 'iris_in', 'slide_left', 'slide_right']);
 export const STAGE_POSITIONS = Object.freeze(['far_left', 'left', 'center_left', 'center', 'center_right', 'right', 'far_right']);
 
-export const DIRECTIVE_CATEGORIES = Object.freeze({
+const DIRECTIVE_CATEGORIES = Object.freeze({
     SCENE: 'scene',
     CHARACTER: 'character',
     CAMERA: 'camera',
@@ -28,7 +28,7 @@ export const DIRECTIVE_CATEGORY_META = Object.freeze([
 ]);
 export const DIRECTIVE_CATEGORY_LABELS = Object.freeze(Object.fromEntries(DIRECTIVE_CATEGORY_META.map(c => [c.key, c.label])));
 
-export const PROMPT_CATEGORY_GROUPS = Object.freeze([
+const PROMPT_CATEGORY_GROUPS = Object.freeze([
     { id: 'scene', label: '场景', categories: ['scene'] },
     { id: 'character', label: '角色', categories: ['character'] },
     { id: 'camera_fx', label: '镜头与特效', categories: ['camera', 'fx'] },
@@ -91,7 +91,7 @@ const p = (
 
 const P_LINES = p('lines', '持续句数，播完 N 句台词后自动复原', { values: 'N', kw: true });
 
-export function getEffectiveParams(params = [], activeDirectives = null) {
+function getEffectiveParams(params = [], activeDirectives = null) {
     if (!Array.isArray(params) || params.length === 0) return [];
     if (!activeDirectives || typeof activeDirectives !== 'object') return params;
     return params.filter(param => !param?.requires || Boolean(activeDirectives[param.requires]));
@@ -288,6 +288,14 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         inline: true, promptMode: 'toggle',
         aliases: ['动作', '微动作'],
         example: '@anim(Alice, flinch)',
+    }),
+    reg('pov', 'character', '切换第一人称「我」映射的视角角色；传 omniscient/上帝视角 进入全知群像模式（所有角色含主角均可同台演出，心声请用 @thought 指定说话人，未指定默认承接上一位说话人）；传 @pov(reset) 恢复为默认玩家角色。', {
+        params: [
+            p('角色名/omniscient/reset', '目标视角角色名，omniscient/上帝视角 切全知视角，或 off/reset 恢复默认玩家', { values: '角色名|omniscient|reset', required: true }),
+        ],
+        inline: true, promptMode: 'toggle',
+        aliases: ['视角', '人称', '切视角'],
+        example: '@pov(Alice)',
     }),
 
     // --- Camera & FX ---
@@ -578,6 +586,15 @@ export const BUILTIN_DIRECTIVE_REGISTRY = Object.freeze([
         aliases: ['跳转', '回溯', '时空跳跃'],
         example: '@jump(天台抉择)',
     }),
+    reg('node', 'flow', '推进至剧情节点图中的下一个合法节点，切换下一幕的注入模块与导演指示。', {
+        params: [
+            p('节点ID', '目标剧情节点的 ID（仅限当前节点的合法出口）', { required: true }),
+        ],
+        promptMode: 'toggle', defaultEnabled: false,
+        promptNote: '每轮最多触发一次，可放在 @branch 分支块内；未配置剧情节点图时无需使用。',
+        aliases: ['节点', '剧情节点', '切幕'],
+        example: '@node(act2_confront)',
+    }),
     reg('ending', 'flow', '触发电影级结局落幕演出卡，点亮结局图鉴并在分支树标注终点。', {
         params: [
             p('结局类型', '氛围预设', { values: 'true/happy/good/normal/bad/secret', required: true }),
@@ -793,7 +810,7 @@ export function isBuiltinPromptEditable(spec) {
     return Boolean(spec?.isBuiltin && spec.promptKey && (spec.promptMode === 'core' || spec.promptMode === 'toggle'));
 }
 
-export function collectSharedParamEnums(specs = [], activeDirectives = null) {
+function collectSharedParamEnums(specs = [], activeDirectives = null) {
     const counts = new Map();
     for (const spec of (specs || [])) {
         if (!spec || !Array.isArray(spec.params)) continue;
@@ -1009,7 +1026,7 @@ export function resolveScopedCustomDirectives(settings, ctx = null) {
     return Array.from(byName.values());
 }
 
-export function getAllDirectiveSpecs(customDirectives = []) {
+function getAllDirectiveSpecs(customDirectives = []) {
     return [...customDirectives, ...BUILTIN_DIRECTIVE_REGISTRY];
 }
 

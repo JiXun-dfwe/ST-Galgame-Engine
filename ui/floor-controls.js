@@ -4,98 +4,9 @@ import { ensureRegexPresetsInstalled, setRegexPresetsEnabled } from '../core/reg
 import { openBranchTreeModal } from './branch-tree-modal.js';
 import { Popup } from '../../../../popup.js';
 import { escapeHtml, scrollMessageIntoChat } from '../core/utils.js';
+import { openImageLightbox, openModalDialog, closeModalDialog, bindBackdropClose } from './modal.js';
 
 
-export function openImageLightbox(src, title = '') {
-    let lb = document.getElementById('stge-img-lightbox');
-    if (!lb) {
-        lb = document.createElement('dialog');
-        lb.id = 'stge-img-lightbox';
-        lb.className = 'stge-img-lightbox';
-        lb.innerHTML = `
-            <div class="stge-img-lightbox-box">
-                <button type="button" class="stge-result-del" title="关闭">×</button>
-                <div class="stge-img-lightbox-stage"><img alt="放大预览" /></div>
-                <div class="stge-img-lightbox-cap"></div>
-            </div>
-        `;
-        lb.querySelector('.stge-result-del').addEventListener('click', () => closeModalDialog(lb));
-        lb.querySelector('.stge-img-lightbox-stage').addEventListener('click', () => closeModalDialog(lb));
-        bindBackdropClose(lb);
-        document.body.appendChild(lb);
-    }
-    lb.querySelector('img').src = src;
-    lb.querySelector('.stge-img-lightbox-cap').textContent = title;
-    openModalDialog(lb);
-}
-
-const _openDialogStack = [];
-let _escListenerBound = false;
-
-function ensureEscListener() {
-    if (_escListenerBound) return;
-    _escListenerBound = true;
-    document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
-        if (!_openDialogStack.length) {
-            window.STGalgameEngine?.handleMetaEscape?.(e);
-            return;
-        }
-        if (document.querySelector('dialog.popup[open], .popup:not([style*="display: none"])')) return;
-        const top = _openDialogStack[_openDialogStack.length - 1];
-        if (!top || !top.hasAttribute('open')) {
-            _openDialogStack.pop();
-            return;
-        }
-        e.preventDefault();
-        top.dispatchEvent(new Event('cancel', { cancelable: true }));
-        closeModalDialog(top);
-    });
-}
-
-export function openModalDialog(modal) {
-    if (!modal) return;
-    ensureEscListener();
-    if (typeof modal.close === 'function' && modal.open) {
-        try { modal.close(); } catch { /* ignore */ }
-    }
-    modal.setAttribute('open', '');
-    modal.style.setProperty('display', 'flex', 'important');
-    if (!modal.style.zIndex) {
-        const z = modal.classList.contains('stge-img-lightbox') ? '999900' : (modal.classList.contains('stge-sub-modal') ? '30058' : '30050');
-        modal.style.setProperty('z-index', z, 'important');
-    }
-    const idx = _openDialogStack.indexOf(modal);
-    if (idx !== -1) _openDialogStack.splice(idx, 1);
-    _openDialogStack.push(modal);
-}
-
-export function closeModalDialog(modal) {
-    if (!modal) return;
-    if (typeof modal.close === 'function' && modal.open) {
-        try { modal.close(); } catch { /* ignore */ }
-    }
-    modal.removeAttribute('open');
-    modal.style.display = 'none';
-    const idx = _openDialogStack.indexOf(modal);
-    if (idx !== -1) _openDialogStack.splice(idx, 1);
-}
-
-export function bindBackdropClose(modal, onClose = null) {
-    if (!modal || modal.dataset.stgeBackdropBound === '1') return;
-    modal.dataset.stgeBackdropBound = '1';
-    let downOnBackdrop = false;
-    modal.addEventListener('pointerdown', (e) => {
-        downOnBackdrop = (e.target === modal);
-    });
-    modal.addEventListener('click', (e) => {
-        const shouldClose = downOnBackdrop && e.target === modal;
-        downOnBackdrop = false;
-        if (!shouldClose) return;
-        if (typeof onClose === 'function') onClose();
-        else closeModalDialog(modal);
-    });
-}
 
 export function createFloorControls({
     getContext,
@@ -279,6 +190,7 @@ function injectMessageButtons(mesEl, messageIndex) {
         };
         const copyBtn = extraBar.querySelector('.mes_copy');
         const extraBtns = [
+            makeExtraBtn('fa-backward-step', '上一句', 'prev'),
             makeExtraBtn('fa-forward', '自动推进 (Auto)', 'auto'),
             makeExtraBtn('fa-forward-fast', '快进 (按住 Ctrl 或点击切换)', 'skip'),
         ];
@@ -460,30 +372,8 @@ function openFloorLogModal(messageIndex) {
         if (snapCg?.url && (!snapCg.desc || String(snapCg.desc).trim() === desc)) return snapCg.url;
         return '';
     };
-    const openCgLightbox = (srcUrl, caption = '') => {
-        let lb = document.getElementById('stge-img-lightbox');
-        if (!lb) {
-            lb = document.createElement('dialog');
-            lb.id = 'stge-img-lightbox';
-            lb.className = 'stge-img-lightbox';
-            lb.innerHTML = `
-                <div class="stge-img-lightbox-box">
-                    <button type="button" class="stge-result-del" title="关闭">×</button>
-                    <div class="stge-img-lightbox-stage"><img alt="放大预览" /></div>
-                    <div class="stge-img-lightbox-cap"></div>
-                </div>
-            `;
-            lb.querySelector('.stge-result-del')?.addEventListener('click', () => closeModalDialog(lb));
-            lb.querySelector('.stge-img-lightbox-stage')?.addEventListener('click', () => closeModalDialog(lb));
-            bindBackdropClose(lb);
-            document.body.appendChild(lb);
-        }
-        const imgEl = lb.querySelector('img');
-        const capEl = lb.querySelector('.stge-img-lightbox-cap');
-        if (imgEl) imgEl.src = srcUrl;
-        if (capEl) capEl.textContent = caption;
-        openModalDialog(lb);
-    };
+    const openCgLightbox = (srcUrl, caption = '') => openImageLightbox(srcUrl, caption);
+
     const renderLineActionsHtml = (cue, floorIdx, idx) => {
         const parts = [];
         if (ttsEnabled) {
@@ -535,17 +425,21 @@ function openFloorLogModal(messageIndex) {
 
     const renderBlocksHtml = (lines, floorIdx) => {
         const blocks = [];
+        const defaultUserName = runtime.tavernBridge?.getUserActor?.()?.name || '';
         for (let i = 0; i < lines.length; i++) {
             const cue = lines[i];
             const isDlg = cue.type === 'dialogue';
             const isThought = cue.type === 'thought';
+            const resolvedSpeaker = (isDlg || isThought)
+                ? (cue.speaker || (isThought ? defaultUserName : ''))
+                : '';
             const prev = blocks[blocks.length - 1];
-            if ((isDlg || isThought) && cue.speaker && prev && prev.type === 'spoken' && prev.speaker === cue.speaker) {
+            if ((isDlg || isThought) && resolvedSpeaker && prev && prev.type === 'spoken' && prev.speaker === resolvedSpeaker) {
                 prev.items.push({ idx: i, cue });
             } else {
                 blocks.push({
-                    type: (isDlg || isThought) && cue.speaker ? 'spoken' : (isThought ? 'thought' : 'narration'),
-                    speaker: (isDlg || isThought) ? (cue.speaker || '') : '',
+                    type: (isDlg || isThought) && resolvedSpeaker ? 'spoken' : (isThought ? 'thought' : 'narration'),
+                    speaker: resolvedSpeaker,
                     items: [{ idx: i, cue }],
                 });
             }
@@ -553,7 +447,8 @@ function openFloorLogModal(messageIndex) {
         return blocks.map((blk) => {
             if (blk.type === 'spoken') {
                 const avatarInfo = blk.speaker ? runtime.tavernBridge?.getSpeakerAvatarUrl?.(blk.speaker) : null;
-                const initial = escapeHtml((blk.speaker || '?').slice(0, 1));
+                const displayName = avatarInfo?.name || blk.speaker;
+                const initial = escapeHtml((displayName || '?').slice(0, 1));
                 const avatarHtml = avatarInfo?.avatarUrl
                     ? `<div class="stge-log-pfp"><img src="${escapeHtml(avatarInfo.avatarUrl)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span class="stge-log-pfp-char" style="display:none;">${initial}</span></div>`
                     : `<div class="stge-log-pfp"><span class="stge-log-pfp-char">${initial}</span></div>`;
@@ -561,16 +456,16 @@ function openFloorLogModal(messageIndex) {
                     const actions = renderLineActionsHtml(cue, floorIdx, idx);
                     const attrs = `data-floor-idx="${floorIdx}" data-log-idx="${idx}" title="点击跳转至此句"`;
                     return cue.type === 'thought'
-                        ? `<div class="stge-log-line is-thought is-jumpable" ${attrs}><span class="stge-log-thought">（${escapeHtml(cue.text)}）</span>${actions}</div>`
+                        ? `<div class="stge-log-line is-thought is-jumpable" ${attrs}><span class="stge-log-thought">${escapeHtml(cue.text)}</span>${actions}</div>`
                         : `<div class="stge-log-line is-jumpable" ${attrs}><span class="stge-log-quote">「${escapeHtml(cue.text)}」</span>${actions}</div>`;
                 }).join('');
-                return `<div class="stge-log-entry is-dialogue">${avatarHtml}<div class="stge-log-content"><div class="stge-log-name">${escapeHtml(blk.speaker)}</div><div class="stge-log-lines">${linesHtml}</div></div></div>`;
+                return `<div class="stge-log-entry is-dialogue">${avatarHtml}<div class="stge-log-content"><div class="stge-log-name">${escapeHtml(displayName)}</div><div class="stge-log-lines">${linesHtml}</div></div></div>`;
             }
             const narHtml = blk.items.map(({ idx, cue }) => {
                 const actions = renderLineActionsHtml(cue, floorIdx, idx);
                 const attrs = `data-floor-idx="${floorIdx}" data-log-idx="${idx}" title="点击跳转至此句"`;
                 return cue.type === 'thought'
-                    ? `<div class="stge-log-narration-line is-thought is-jumpable" ${attrs}><span class="stge-log-thought">（${escapeHtml(cue.text)}）</span>${actions}</div>`
+                    ? `<div class="stge-log-narration-line is-thought is-jumpable" ${attrs}><span class="stge-log-thought">${escapeHtml(cue.text)}</span>${actions}</div>`
                     : `<div class="stge-log-narration-line is-jumpable" ${attrs}><span>${escapeHtml(cue.text)}</span>${actions}</div>`;
             }).join('');
             return `<div class="stge-log-entry ${blk.type === 'thought' ? 'is-thought' : 'is-narration'}">${narHtml}</div>`;
@@ -913,10 +808,7 @@ function openFloorErrorModal(messageIndex) {
         modal.querySelector('.stge-wb-close').addEventListener('click', () => closeModalDialog(modal));
         bindBackdropClose(modal);
         document.body.appendChild(modal);
-    }
-
-    const esc = escapeHtml;
-    const titleTextEl = modal.querySelector('.stge-error-title-text');
+    }    const titleTextEl = modal.querySelector('.stge-error-title-text');
     const bodyEl = modal.querySelector('#stge-error-body');
     const copyBtn = modal.querySelector('.stge-error-copy-btn');
     if (titleTextEl) {
@@ -934,9 +826,9 @@ function openFloorErrorModal(messageIndex) {
                     <div class="stge-error-item-head">
                         <span class="stge-error-index">${i + 1}.</span>
                         <span class="stge-error-tag ${tagCls}">${tag}</span>
-                        <code class="stge-error-raw">${esc(err.raw)}</code>
+                        <code class="stge-error-raw">${escapeHtml(err.raw)}</code>
                     </div>
-                    <div class="stge-error-reason"><span class="stge-error-arrow">→</span><span>${esc(err.reason)}</span></div>
+                    <div class="stge-error-reason"><span class="stge-error-arrow">→</span><span>${escapeHtml(err.reason)}</span></div>
                 </div>
             `;
         }).join('')}</div>`;
@@ -1047,12 +939,9 @@ function updateFloorProgress(mesId, progressText, hasMore = false) {
         el.classList.remove('is-visible');
         el.textContent = '';
         return;
-    }
-
-    const esc = escapeHtml;
-    el.innerHTML = hasMore
-        ? `<span>${esc(clean)}</span><span class="stge-corner-next">▼</span>`
-        : `<span>${esc(clean)}</span>`;
+    }    el.innerHTML = hasMore
+        ? `<span>${escapeHtml(clean)}</span><span class="stge-corner-next">▼</span>`
+        : `<span>${escapeHtml(clean)}</span>`;
     el.classList.add('is-visible');
 }
 
@@ -1100,7 +989,7 @@ function mountSettingsPanel() {
                         <input type="checkbox" id="stge-set-single-floor" ${s.singleFloorMode ? 'checked' : ''} />
                         <span>单楼层模式</span>
                     </label>
-                    <label class="checkbox_label" title="隐藏酒馆顶部与侧边原生界面，仅保留舞台、立绘与对话框（按 Esc 或右上角按钮退出）">
+                    <label class="checkbox_label" title="隐藏酒馆顶部与侧边原生界面，仅保留舞台、立绘与对话框（按 Alt+~ 切换，或 Esc / 右上角按钮退出）">
                         <input type="checkbox" id="stge-set-immersive" ${s.immersiveMode ? 'checked' : ''} />
                         <span>沉浸模式</span>
                     </label>
@@ -1251,7 +1140,7 @@ function mountSettingsPanel() {
     bindCheck('#stge-set-thought-mode', 'thoughtMode');
     bindCheck('#stge-set-hide-narrator', 'hideNarratorIdentity', (hide) => {
         if (!hide) {
-            document.querySelectorAll('#chat .mes.stge-is-narration').forEach(el => el.classList.remove('stge-is-narration'));
+            document.querySelectorAll('#chat .mes.stge-is-narration, #chat .mes.stge-no-speaker-avatar').forEach(el => el.classList.remove('stge-is-narration', 'stge-no-speaker-avatar'));
         }
     });
     bindCheck('#stge-set-punct-pause', 'typewriterPunctuationPause', () => runtime.dialoguePlayer?.broadcastConfig());

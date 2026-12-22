@@ -17,16 +17,6 @@ import {
     resolveScopedCustomDirectives,
 } from './directive-registry.js';
 import {
-    normalizeVarStatePosition,
-    mergeVarSchemas,
-    buildVarSchemaMap,
-    loadWorldInfoVarConfig,
-    ensureChatVarsInitialized,
-    formatVariableStateBlock,
-    collectInitialVarEntries,
-    DEFAULT_VAR_STATE_TEMPLATE,
-} from './variable-manager.js';
-import {
     DEFAULT_STAGE_STATE_TEMPLATE,
     resolveLatestSnapshot,
     formatSnapshotSummary,
@@ -34,8 +24,70 @@ import {
     buildStageStateVariables,
     formatAnchorsSummary,
 } from './state-snapshot.js';
+import {
+    getScopedStoryGraph,
+    isStoryGraphActive,
+    buildStoryGraphPromptItems,
+} from './story-graph.js';
+import { hasExactTagAlias, fuzzyMatchTag } from './tag-matcher.js';
 
-export { DEFAULT_STAGE_STATE_TEMPLATE, DEFAULT_VAR_STATE_TEMPLATE };
+export { DEFAULT_STAGE_STATE_TEMPLATE };
+
+export const SCENE_SCAN_PROMPT_KEY = 'ST-Galgame-Engine-SceneScan';
+
+export const STGE_MACRO_DEFS = Object.freeze([
+    { name: 'stge_director_prompt', field: 'directorPrompt', description: 'STGE 演出脚本指令规范（不含当前舞台状态）' },
+    { name: 'stge_backgrounds', field: 'backgroundsBlock', description: 'STGE 可用场景背景标签约束块' },
+    { name: 'stge_audio_tags', field: 'audioTagsBlock', description: 'STGE 音频参考标签块（BGM/AMB/SFX）' },
+    { name: 'stge_stage_state', field: 'stageStateBlock', description: 'STGE 当前舞台状态块' },
+]);
+
+export function buildBackgroundsBlock(backgroundTags = [], { bgSourceMode = 'local', omitBgTags = false } = {}) {
+    if (omitBgTags) return '';
+    const isRemoteBgMode = ['wallhaven', 'safebooru', 'konachan', 'yandere'].includes(bgSourceMode);
+    const isStrictLocalBg = !isRemoteBgMode && backgroundTags.length > 0;
+    const bgList = backgroundTags.length > 0
+        ? backgroundTags.slice(0, 60).join(', ')
+        : (isRemoteBgMode
+            ? '（尚未配置，请优先使用简洁英文 snake_case 标签，如 classroom_sunset、school_rooftop）'
+            : '（尚未配置，请使用简洁的场景词或英文 snake_case 标签，如 教室_黄昏、classroom_day）');
+    return isStrictLocalBg
+        ? `${bgList}`
+        : `已知背景标签，优先复用：${bgList}`;
+}
+
+export function buildAudioTagsBlock({ bgmTags = [], ambTags = [], sfxTags = [], omitAudioTags = false } = {}) {
+    const hasMappedAudio = bgmTags.length > 0 || ambTags.length > 0 || sfxTags.length > 0;
+    if (!hasMappedAudio || omitAudioTags) return '';
+    const lines = ['音频参考标签：'];
+    if (bgmTags.length > 0) lines.push(`  - BGM：${bgmTags.join(', ')}`);
+    if (ambTags.length > 0) lines.push(`  - AMB：${ambTags.join(', ')}`);
+    if (sfxTags.length > 0) lines.push(`  - SFX：${sfxTags.join(', ')}`);
+    return lines.join('\n');
+}
+
+/**
+ * Resolve the full bgMappings key (primary tag + all aliases) matched by the
+ * current snapshot's bg tag for World Info keyword scanning.
+ * Returns '' when no bg is set or when the tag does not match any configured
+ * bgMappings entry (unmapped/remote backgrounds do not trigger scene WI).
+ */
+export function resolveMatchedBgScanText(bgTag, bgMappings = {}, { fuzzyMatch = true } = {}) {
+    const cleanTag = String(bgTag || '').trim();
+    if (!cleanTag || cleanTag === '未设置' || !bgMappings || typeof bgMappings !== 'object') {
+        return '';
+    }
+    if (bgMappings[cleanTag]) return cleanTag;
+    for (const [k, v] of Object.entries(bgMappings)) {
+        if (v && hasExactTagAlias(cleanTag, k)) return k;
+    }
+    if (fuzzyMatch !== false) {
+        const validKeys = Object.keys(bgMappings).filter(k => Boolean(bgMappings[k]));
+        const hit = fuzzyMatchTag(cleanTag, validKeys, { threshold: 0.48 });
+        if (hit && bgMappings[hit.key]) return hit.key;
+    }
+    return '';
+}
 
 export const DEFAULT_THOUGHT_RULE_TEMPLATE = '- 心声：角色名(表情)：（心声内容） 或独占一行写 @thought(角色名, 内容, expr=表情)。无主心声直接写（心声内容）。';
 export const DEFAULT_AUDIO_RULE_TEMPLATE = '- 音频：@bgm(曲名或标签)、@amb(环境音关键词或标签)、@sfx(英文音效关键词或标签)，@bgm/@amb 独立成行，@sfx 可独立成行或插在句中卡点触发。其中 @bgm 和 @amb 支持直接写契合场景的真实音乐/OST曲名或环境音关键词（如 @bgm(River Flows in You)、@amb(雨声白噪音)），@sfx 请直接写 1~3 个简洁的英文拟音词（如 @sfx(door open)、@sfx(footsteps)、@sfx(glass shatter)），也可用下方参考标签。';
@@ -175,7 +227,7 @@ export function stripUnselectedBranchesFromChat(eventMessages, tavernChat) {
     }
 }
 
-export function stripHistoricalCues(messages, keepTurns = 1) {
+function stripHistoricalCues(messages, keepTurns = 1) {
     if (!Array.isArray(messages) || messages.length === 0) return;
 
     const assistantIndices = [];
@@ -203,35 +255,18 @@ export function stripHistoricalCues(messages, keepTurns = 1) {
     }
 }
 
-export function buildDirectorPrompt({
+function buildPromptResourceBlocks({
     characterExpressions = {},
     characterCostumes = {},
     backgroundTags = [],
     bgmTags = [],
     ambTags = [],
     sfxTags = [],
-    knownCharacters = [],
-    latestSnapshot = null,
-    chatMetadata = null,
-    cgEnabled = true,
-    cgRuleTemplate = '',
-    thoughtMode = false,
-    thoughtRuleTemplate = '',
-    audioRuleTemplate = '',
-    audioProxyEnabled = false,
     bgSourceMode = 'local',
     omitResourceTags = false,
+    omitBgTags = null,
+    omitAudioTags = null,
     omitExpressions = false,
-    customTemplate = '',
-    stageStateEnabled = true,
-    embedStageState = true,
-    stageStateTemplate = '',
-    varStateBlock = '',
-    embedVarStateInStage = true,
-    enabledDirectives = null,
-    directivePromptOverrides = null,
-    customDirectives = [],
-    resolveActorName = null,
 } = {}) {
     const entries = Object.entries(characterExpressions || {});
     let expressionsBlock = '  - （当前角色均未配置立绘，可直接写 角色名：「台词」，或使用中文基础表情如 平静, 开心, 难过, 生气, 惊讶, 害羞）';
@@ -255,8 +290,10 @@ export function buildDirectorPrompt({
         expressionsBlock = lines.join('\n');
     }
 
+    const hideBgTags = omitBgTags !== null ? Boolean(omitBgTags) : Boolean(omitResourceTags);
+    const hideAudioTags = omitAudioTags !== null ? Boolean(omitAudioTags) : Boolean(omitResourceTags);
     const isRemoteBgMode = ['wallhaven', 'safebooru', 'konachan', 'yandere'].includes(bgSourceMode);
-    const bgList = omitResourceTags
+    const bgList = hideBgTags
         ? (isRemoteBgMode
             ? '（直接用简洁英文标签描述场景与时段，如 classroom_sunset、rainy_cafe，优先匹配本地收藏，未命中时用于远程搜图）'
             : '（直接用简洁的场景与时段词描述，如 教室_黄昏、雨夜咖啡馆，系统将优先模糊匹配本地收藏）')
@@ -265,20 +302,8 @@ export function buildDirectorPrompt({
             : (isRemoteBgMode
                 ? '（尚未配置，请优先使用简洁英文 snake_case 标签，如 classroom_sunset、school_rooftop）'
                 : '（尚未配置，请使用简洁的场景词或英文 snake_case 标签，如 教室_黄昏、classroom_day）'));
-    const backgroundsBlock = omitResourceTags ? '' : `已知背景标签，优先复用：${bgList}`;
-
-    const hasMappedAudio = bgmTags.length > 0 || ambTags.length > 0 || sfxTags.length > 0;
-    const hasAnyAudio = Boolean(audioProxyEnabled) || hasMappedAudio;
-    const activeDirs = { ...DEFAULT_ENABLED_DIRECTIVES, ...(enabledDirectives || {}) };
-
-    let audioTagsBlock = '';
-    if (hasMappedAudio && !omitResourceTags) {
-        const audioTagLines = ['音频参考标签：'];
-        if (bgmTags.length > 0) audioTagLines.push(`  - BGM：${bgmTags.join(', ')}`);
-        if (ambTags.length > 0) audioTagLines.push(`  - AMB：${ambTags.join(', ')}`);
-        if (sfxTags.length > 0) audioTagLines.push(`  - SFX：${sfxTags.join(', ')}`);
-        audioTagsBlock = audioTagLines.join('\n');
-    }
+    const backgroundsBlock = buildBackgroundsBlock(backgroundTags, { bgSourceMode, omitBgTags: hideBgTags });
+    const audioTagsBlock = buildAudioTagsBlock({ bgmTags, ambTags, sfxTags, omitAudioTags: hideAudioTags });
 
     const costumeEntries = Object.entries(characterCostumes || {})
         .map(([name, folders]) => [name, [...new Set((Array.isArray(folders) ? folders : []).map(f => String(f || '').trim()).filter(Boolean))]])
@@ -289,6 +314,92 @@ export function buildDirectorPrompt({
             ...costumeEntries.map(([name, folders]) => `  - ${name}: ${folders.join(', ')}`),
         ].join('\n')
         : '';
+
+    const fullExpressionsBlock = omitExpressions ? '' : `可用角色表情：\n${expressionsBlock}`;
+
+    return {
+        expressionHint,
+        expressionsBlock,
+        fullExpressionsBlock,
+        bgList,
+        backgroundsBlock,
+        audioTagsBlock,
+        costumesBlock,
+        stageExtraVars: {
+            expression_hint: expressionHint,
+            expressions: expressionsBlock,
+            expressions_block: fullExpressionsBlock,
+            costumes_block: costumesBlock,
+            backgrounds: bgList,
+            backgrounds_block: backgroundsBlock,
+            bgm_tags: bgmTags.join(', '),
+            amb_tags: ambTags.join(', '),
+            sfx_tags: sfxTags.join(', '),
+            audio_tags_block: audioTagsBlock,
+            transitions: TRANSITION_PRESETS.join(', '),
+        },
+    };
+}
+
+export function buildDirectorPrompt({
+    characterExpressions = {},
+    characterCostumes = {},
+    backgroundTags = [],
+    bgmTags = [],
+    ambTags = [],
+    sfxTags = [],
+    knownCharacters = [],
+    latestSnapshot = null,
+    chatMetadata = null,
+    cgEnabled = true,
+    cgRuleTemplate = '',
+    thoughtMode = false,
+    thoughtRuleTemplate = '',
+    audioRuleTemplate = '',
+    audioProxyEnabled = false,
+    bgSourceMode = 'local',
+    omitResourceTags = false,
+    omitBgTags = null,
+    omitAudioTags = null,
+    omitExpressions = false,
+    customTemplate = '',
+    stageStateEnabled = true,
+    embedStageState = true,
+    stageStateTemplate = '',
+    extraStageHint = '',
+    enabledDirectives = null,
+    directivePromptOverrides = null,
+    customDirectives = [],
+    resolveActorName = null,
+    strictKnownCharacters = false,
+} = {}) {
+    const resourceBlocks = buildPromptResourceBlocks({
+        characterExpressions,
+        characterCostumes,
+        backgroundTags,
+        bgmTags,
+        ambTags,
+        sfxTags,
+        bgSourceMode,
+        omitResourceTags,
+        omitBgTags,
+        omitAudioTags,
+        omitExpressions,
+    });
+    const {
+        expressionHint,
+        expressionsBlock,
+        fullExpressionsBlock,
+        bgList,
+        backgroundsBlock,
+        audioTagsBlock,
+        costumesBlock,
+        stageExtraVars,
+    } = resourceBlocks;
+
+    const hasMappedAudio = bgmTags.length > 0 || ambTags.length > 0 || sfxTags.length > 0;
+    const hasAnyAudio = Boolean(audioProxyEnabled) || hasMappedAudio;
+    const activeDirs = { ...DEFAULT_ENABLED_DIRECTIVES, ...(enabledDirectives || {}) };
 
     const template = (customTemplate && customTemplate.trim())
         ? customTemplate
@@ -303,8 +414,8 @@ export function buildDirectorPrompt({
         includeThought: Boolean(thoughtMode),
     });
 
-    const embeddedVars = embedVarStateInStage ? String(varStateBlock || '').trim() : '';
-    const stageVars = buildStageStateVariables(latestSnapshot, knownCharacters, resolveActorName, embeddedVars);
+    const stageHint = String(extraStageHint || '').trim();
+    const stageVars = buildStageStateVariables(latestSnapshot, knownCharacters, resolveActorName, { strictKnownCharacters });
     const anchorsLine = stageStateEnabled ? formatAnchorsSummary(chatMetadata) : '';
     const hasCustomStageTpl = Boolean(stageStateTemplate && stageStateTemplate.trim());
     const stageStateBlock = (stageStateEnabled && embedStageState)
@@ -315,16 +426,17 @@ export function buildDirectorPrompt({
                 resolveActorName,
                 activeDirectives: activeDirs,
                 chatMetadata,
-                varStateBlock: embeddedVars,
-                omitInlineVars: true,
+                extraHint: stageHint,
+                extraVars: stageExtraVars,
+                strictKnownCharacters,
             })
             : formatSparseStageState(latestSnapshot, {
                 knownCharacters,
                 activeDirectives: activeDirs,
                 resolveActorName,
                 chatMetadata,
-                varStateBlock: embeddedVars,
-                omitInlineVars: true,
+                extraHint: stageHint,
+                strictKnownCharacters,
             }))
         : '';
     const snapshotWithAnchors = [stageStateBlock, anchorsLine].filter(Boolean).join('\n');
@@ -332,7 +444,7 @@ export function buildDirectorPrompt({
     const replacements = {
         '{{expression_hint}}': expressionHint,
         '{{expressions}}': expressionsBlock,
-        '{{expressions_block}}': omitExpressions ? '' : `可用角色表情：\n${expressionsBlock}`,
+        '{{expressions_block}}': fullExpressionsBlock,
         '{{costumes_block}}': costumesBlock,
         '{{backgrounds}}': bgList,
         '{{backgrounds_block}}': backgroundsBlock,
@@ -399,22 +511,22 @@ export function buildDirectorPrompt({
     return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 
-export function normalizeStageStatePosition(raw) {
+function normalizeStageStatePosition(raw) {
     if (raw === 'follow' || raw === 'in_chat' || raw === 'before_chat' || raw === 'system_top') return raw;
     return 'follow';
 }
 
-export function normalizeInjectPosition(raw) {
+function normalizeInjectPosition(raw) {
     if (raw === 'before_chat' || raw === 'system_top' || raw === 'in_chat') return raw;
     return 'in_chat';
 }
 
-export function normalizeInjectRole(raw) {
+function normalizeInjectRole(raw) {
     if (raw === 'user' || raw === 'assistant' || raw === 'system') return raw;
     return 'system';
 }
 
-export function formatInjectLocationLabel(position = 'in_chat', depth = 1, role = 'system') {
+function formatInjectLocationLabel(position = 'in_chat', depth = 1, role = 'system') {
     const pos = normalizeInjectPosition(position);
     const r = normalizeInjectRole(role);
     const roleLabel = r === 'user' ? 'User' : (r === 'assistant' ? 'Assistant' : 'System');
@@ -515,15 +627,76 @@ export class PromptInjector {
         this.getContext = getContext;
         this.getSettings = getSettings;
         this.tavernBridge = tavernBridge;
+        this._macroCache = {
+            directorPrompt: '',
+            backgroundsBlock: '',
+            audioTagsBlock: '',
+            stageStateBlock: '',
+        };
+        this._boundOnGenerationStarted = this.onGenerationStarted.bind(this);
+        this._boundOnChatChanged = this._onChatChanged.bind(this);
         this._boundOnChatPromptReady = this.onChatCompletionPromptReady.bind(this);
         this._boundOnBeforeCombine = this.onBeforeCombinePrompts.bind(this);
     }
 
+    _onChatChanged() {
+        this.clearSceneScanPrompt();
+        this._clearMacroCache();
+    }
+
+    _clearMacroCache() {
+        this._macroCache = {
+            directorPrompt: '',
+            backgroundsBlock: '',
+            audioTagsBlock: '',
+            stageStateBlock: '',
+        };
+    }
+
+    registerMacros() {
+        const ctx = this.getContext();
+        if (!ctx) return;
+        for (const def of STGE_MACRO_DEFS) {
+            const handler = () => {
+                const settings = this.getSettings();
+                if (!settings?.enabled) return '';
+                return this._macroCache[def.field] || '';
+            };
+            if (typeof ctx.macros?.register === 'function') {
+                try {
+                    ctx.macros.registry?.unregisterMacro?.(def.name);
+                } catch { /* ignore */ }
+                ctx.macros.register(def.name, { handler, description: def.description });
+            } else if (typeof ctx.registerMacro === 'function') {
+                ctx.registerMacro(def.name, handler, def.description);
+            }
+        }
+    }
+
+    unregisterMacros() {
+        const ctx = this.getContext();
+        if (!ctx) return;
+        for (const def of STGE_MACRO_DEFS) {
+            if (typeof ctx.macros?.registry?.unregisterMacro === 'function') {
+                try { ctx.macros.registry.unregisterMacro(def.name); } catch { /* ignore */ }
+            } else if (typeof ctx.unregisterMacro === 'function') {
+                try { ctx.unregisterMacro(def.name); } catch { /* ignore */ }
+            }
+        }
+    }
+
     attach() {
+        this.registerMacros();
         const ctx = this.getContext();
         const { eventSource, event_types } = ctx;
         if (!eventSource || !event_types) return;
 
+        if (event_types.GENERATION_STARTED) {
+            eventSource.on(event_types.GENERATION_STARTED, this._boundOnGenerationStarted);
+        }
+        if (event_types.CHAT_CHANGED) {
+            eventSource.on(event_types.CHAT_CHANGED, this._boundOnChatChanged);
+        }
         if (event_types.CHAT_COMPLETION_PROMPT_READY) {
             eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, this._boundOnChatPromptReady);
         }
@@ -535,17 +708,71 @@ export class PromptInjector {
     detach() {
         const ctx = this.getContext();
         const { eventSource, event_types } = ctx;
-        if (!eventSource || !event_types) return;
-
-        if (event_types.CHAT_COMPLETION_PROMPT_READY) {
-            eventSource.removeListener(event_types.CHAT_COMPLETION_PROMPT_READY, this._boundOnChatPromptReady);
+        if (eventSource && event_types) {
+            if (event_types.GENERATION_STARTED) {
+                eventSource.removeListener(event_types.GENERATION_STARTED, this._boundOnGenerationStarted);
+            }
+            if (event_types.CHAT_CHANGED) {
+                eventSource.removeListener(event_types.CHAT_CHANGED, this._boundOnChatChanged);
+            }
+            if (event_types.CHAT_COMPLETION_PROMPT_READY) {
+                eventSource.removeListener(event_types.CHAT_COMPLETION_PROMPT_READY, this._boundOnChatPromptReady);
+            }
+            if (event_types.GENERATE_BEFORE_COMBINE_PROMPTS) {
+                eventSource.removeListener(event_types.GENERATE_BEFORE_COMBINE_PROMPTS, this._boundOnBeforeCombine);
+            }
         }
-        if (event_types.GENERATE_BEFORE_COMBINE_PROMPTS) {
-            eventSource.removeListener(event_types.GENERATE_BEFORE_COMBINE_PROMPTS, this._boundOnBeforeCombine);
+        this.unregisterMacros();
+        this.clearSceneScanPrompt();
+        this._clearMacroCache();
+    }
+
+    clearSceneScanPrompt() {
+        const ctx = this.getContext();
+        if (typeof ctx?.setExtensionPrompt !== 'function') return;
+        const nonePos = ctx.extension_prompt_types?.NONE ?? -1;
+        ctx.setExtensionPrompt(SCENE_SCAN_PROMPT_KEY, '', nonePos, 0, false);
+    }
+
+    async onGenerationStarted(type) {
+        const ctx = this.getContext();
+        const settings = this.getSettings();
+        const nonePos = ctx?.extension_prompt_types?.NONE ?? -1;
+        if (!settings?.enabled) {
+            if (typeof ctx?.setExtensionPrompt === 'function') {
+                ctx.setExtensionPrompt(SCENE_SCAN_PROMPT_KEY, '', nonePos, 0, false);
+            }
+            this._clearMacroCache();
+            return;
+        }
+        const chat = Array.isArray(ctx?.chat) ? ctx.chat : [];
+        const upToIndex = type === 'swipe' ? chat.length - 2 : chat.length - 1;
+        const storyGraph = getScopedStoryGraph(settings, ctx);
+        const storyGraphActive = isStoryGraphActive(storyGraph);
+        const latestSnapshot = resolveLatestSnapshot(
+            chat,
+            upToIndex,
+            (raw) => parseGalDataCues(raw, {
+                preSanitizePatterns: settings.preSanitizePatterns,
+                statusDrawerPatterns: settings.statusDrawerPatterns,
+            }),
+            { storyGraph: storyGraphActive ? storyGraph : null }
+        );
+        const bgMappings = getScopedBgMappings(settings, ctx);
+        const scanText = resolveMatchedBgScanText(latestSnapshot?.bg?.tag, bgMappings, {
+            fuzzyMatch: settings.fuzzyTagMatch !== false,
+        });
+        if (typeof ctx?.setExtensionPrompt === 'function') {
+            ctx.setExtensionPrompt(SCENE_SCAN_PROMPT_KEY, scanText, nonePos, 0, Boolean(scanText));
+        }
+        if (typeof this.tavernBridge?.getActiveCharacters === 'function') {
+            try {
+                await this._composeParts({ ignoreInjectFlag: true, upToIndex, forMacrosOnly: true });
+            } catch { /* ignore macro pre-warm failure */ }
         }
     }
 
-    async _composeParts({ ignoreInjectFlag = false } = {}) {
+    async _composeParts({ ignoreInjectFlag = false, upToIndex = null, forMacrosOnly = false } = {}) {
         const ctx = this.getContext();
         const settings = this.getSettings();
         const activeChars = this.tavernBridge.getActiveCharacters();
@@ -561,7 +788,11 @@ export class PromptInjector {
             if (unique.length > 0) characterCostumes[actorName] = unique;
         };
 
-        for (const ch of activeChars) {
+        const hasMutedMembers = activeChars.some(ch => ch?.muted === true);
+        const stageChars = hasMutedMembers
+            ? activeChars.filter(ch => ch?.muted === true)
+            : activeChars;
+        for (const ch of stageChars) {
             const labels = await this.tavernBridge.getAvailableExpressionLabels(ch.name);
             characterExpressions[ch.name] = labels;
             collectCostumes(ch.name, ch.folderName);
@@ -575,7 +806,8 @@ export class PromptInjector {
             collectCostumes(userActor.name, userActor.folderName);
         }
 
-        const bgTags = await this.tavernBridge.getKnownBackgroundTags(getScopedBgMappings(settings, ctx));
+        const bgMappings = getScopedBgMappings(settings, ctx);
+        const bgTags = await this.tavernBridge.getKnownBackgroundTags(bgMappings);
         const audioPools = getScopedAudioPools(settings, ctx);
         const extractPoolTags = (pool) => Object.entries(pool || {})
             .filter(([, v]) => (Array.isArray(v) ? v.some(Boolean) : Boolean(v)))
@@ -584,31 +816,17 @@ export class PromptInjector {
         const bgmTags = extractPoolTags(audioPools?.bgm);
         const ambTags = extractPoolTags(audioPools?.amb);
         const sfxTags = extractPoolTags(audioPools?.sfx);
-        const wiVarCfg = await loadWorldInfoVarConfig(ctx);
-        const scopedScopeKey = String(settings.workbenchPromptScope || '').trim();
-        const scopedVarCfg = (scopedScopeKey && scopedScopeKey !== 'global') ? settings.scopedConfigs?.[scopedScopeKey] : null;
-        const pluginSchema = Array.isArray(scopedVarCfg?.varSchemaEntries) && scopedVarCfg.varSchemaEntries.length > 0
-            ? scopedVarCfg.varSchemaEntries
-            : (Array.isArray(settings.varSchemaEntries) ? settings.varSchemaEntries : []);
-        const pluginRules = (typeof scopedVarCfg?.varRulesText === 'string' && scopedVarCfg.varRulesText.trim())
-            ? scopedVarCfg.varRulesText.trim()
-            : String(settings.varRulesText || '').trim();
-        const mergedSchema = mergeVarSchemas(pluginSchema, wiVarCfg.entries);
-        const effectiveSchema = collectInitialVarEntries(mergedSchema, ctx?.chat || []);
-        const combinedVarRules = [wiVarCfg.rulesText, pluginRules].filter(Boolean).join('\n').trim();
-        const mvuBridgeActive = settings.varBridgeMvu !== false && Boolean(this.tavernBridge?.hasActiveMvuData?.());
-        if (!ignoreInjectFlag && !mvuBridgeActive) {
-            ensureChatVarsInitialized(ctx, effectiveSchema);
-        }
-        this.tavernBridge?.setVarSchemaMap?.(buildVarSchemaMap(effectiveSchema));
 
+        const storyGraph = getScopedStoryGraph(settings, ctx);
+        const storyGraphActive = isStoryGraphActive(storyGraph);
         const latestSnapshot = resolveLatestSnapshot(
             ctx.chat,
-            (ctx.chat?.length || 1) - 1,
+            upToIndex !== null && upToIndex !== undefined ? upToIndex : (ctx.chat?.length || 1) - 1,
             (raw) => parseGalDataCues(raw, {
                 preSanitizePatterns: settings.preSanitizePatterns,
                 statusDrawerPatterns: settings.statusDrawerPatterns,
-            })
+            }),
+            { storyGraph: storyGraphActive ? storyGraph : null }
         );
         const knownCharacters = Object.keys(characterExpressions);
         const injectPrompt = Boolean(settings.injectPrompt);
@@ -623,32 +841,45 @@ export class PromptInjector {
         const scopedPrompts = getScopedPromptTemplates(settings, ctx);
         const customTemplate = scopedPrompts.directorPromptTemplate || '';
         const dirCfg = getScopedDirectiveConfig(settings, ctx);
-        const activeDirs = dirCfg.enabledDirectives;
-        const resolveActorName = (name) => this.tavernBridge.resolveCharacter(name)?.name || name;
-        const varStateEnabled = !mvuBridgeActive && settings.injectVarState !== false && activeDirs.var !== false;
-        const varStatePosition = normalizeVarStatePosition(settings.varStatePosition);
-        const varStateRole = normalizeInjectRole(settings.varStateRole);
-        const varStateDepth = Math.max(0, Math.floor(Number(settings.varStateDepth ?? 1) || 0));
-        const globalVarsObj = ctx?.extensionSettings?.variables?.global || null;
-        const varStateBlock = varStateEnabled
-            ? formatVariableStateBlock({
-                schemaEntries: effectiveSchema,
-                rulesText: combinedVarRules,
-                snapshotVars: latestSnapshot?.vars || null,
-                chatMetadata: ctx?.chatMetadata || null,
-                globalVars: globalVarsObj,
-                includeNativeLocalVars: settings.includeNativeLocalVars !== false,
-                template: scopedPrompts.varStateTemplate || '',
-                varDirectiveEnabled: activeDirs.var !== false,
+        const activeDirs = storyGraphActive
+            ? { ...(dirCfg.enabledDirectives || {}), node: true }
+            : dirCfg.enabledDirectives;
+        const prefetchNodeOverride = (typeof window !== 'undefined' && window.STGalgameEngine?._prefetchStoryNodeOverride)
+            ? String(window.STGalgameEngine._prefetchStoryNodeOverride).trim()
+            : null;
+        const storyVarResolver = (typeof window !== 'undefined' && typeof window.STGalgameEngine?.resolveVarValue === 'function')
+            ? (path) => window.STGalgameEngine.resolveVarValue(path)
+            : null;
+        const storyResult = storyGraphActive
+            ? buildStoryGraphPromptItems({
+                graph: storyGraph,
+                snapshot: latestSnapshot,
+                overrideNodeId: prefetchNodeOverride || null,
+                resolveVar: storyVarResolver,
+                exitPromptTemplate: scopedPrompts?.storyExitPromptTemplate || '',
             })
-            : '';
+            : { activeNode: null, outgoingEdges: [], turns: 0, visitedNodeIds: [], items: [] };
+        const resolveActorName = (name) => this.tavernBridge.resolveCharacter(name)?.name || name;
         const metaSenseHint = (activeDirs?.meta_sense && typeof window !== 'undefined')
             ? String(window.STGalgameEngine?.getMetaSenseHint?.() || '').trim()
             : '';
-        const mergedVarStateBlock = metaSenseHint
-            ? (varStateBlock ? `${varStateBlock}\n\n${metaSenseHint}` : metaSenseHint)
-            : varStateBlock;
-        const varStateStandalone = Boolean(mergedVarStateBlock) && (varStatePosition !== 'follow_stage' || !stageStateEnabled);
+
+        const omitBgTags = typeof settings.omitPromptBgTags === 'boolean' ? settings.omitPromptBgTags : Boolean(settings.omitPromptResourceTags);
+        const omitAudioTags = typeof settings.omitPromptAudioTags === 'boolean' ? settings.omitPromptAudioTags : Boolean(settings.omitPromptResourceTags);
+        const bgSourceMode = settings.bgSourceMode || 'local';
+        const resourceBlocks = buildPromptResourceBlocks({
+            characterExpressions,
+            characterCostumes,
+            backgroundTags: bgTags,
+            bgmTags,
+            ambTags,
+            sfxTags,
+            bgSourceMode,
+            omitBgTags,
+            omitAudioTags,
+            omitExpressions: Boolean(settings.omitPromptExpressions),
+        });
+        const { backgroundsBlock, audioTagsBlock, stageExtraVars } = resourceBlocks;
 
         const directorPrompt = (injectPrompt || ignoreInjectFlag)
             ? buildDirectorPrompt({
@@ -667,43 +898,87 @@ export class PromptInjector {
                 thoughtRuleTemplate: scopedPrompts.thoughtRuleTemplate || '',
                 audioRuleTemplate: scopedPrompts.audioRuleTemplate || '',
                 audioProxyEnabled: Object.values(settings.audioSourceModes || {}).some(m => m === 'netease' || m === 'freesound') || settings.audioSourceMode === 'netease',
-                bgSourceMode: settings.bgSourceMode || 'local',
-                omitResourceTags: Boolean(settings.omitPromptResourceTags),
+                bgSourceMode,
+                omitBgTags,
+                omitAudioTags,
                 omitExpressions: Boolean(settings.omitPromptExpressions),
                 customTemplate,
                 stageStateEnabled,
-                embedStageState: !stageStateStandalone,
+                embedStageState: !forMacrosOnly && !stageStateStandalone,
                 stageStateTemplate: scopedPrompts.stageStateTemplate || '',
-                varStateBlock: mergedVarStateBlock,
-                embedVarStateInStage: !varStateStandalone,
+                extraStageHint: (!forMacrosOnly && !stageStateStandalone) ? metaSenseHint : '',
                 enabledDirectives: activeDirs,
                 directivePromptOverrides: dirCfg.directivePromptOverrides,
                 customDirectives: resolveScopedCustomDirectives(settings, ctx),
                 resolveActorName,
+                strictKnownCharacters: activeChars.length > 0,
             })
             : '';
 
         const hasCustomStageTpl = Boolean(scopedPrompts.stageStateTemplate && scopedPrompts.stageStateTemplate.trim());
+        const renderStageState = () => (hasCustomStageTpl
+            ? formatSnapshotSummary(latestSnapshot, {
+                knownCharacters,
+                template: scopedPrompts.stageStateTemplate,
+                resolveActorName,
+                activeDirectives: activeDirs,
+                chatMetadata: ctx?.chatMetadata || null,
+                extraHint: metaSenseHint,
+                extraVars: stageExtraVars,
+                strictKnownCharacters: activeChars.length > 0,
+            })
+            : formatSparseStageState(latestSnapshot, {
+                knownCharacters,
+                activeDirectives: activeDirs,
+                resolveActorName,
+                chatMetadata: ctx?.chatMetadata || null,
+                extraHint: metaSenseHint,
+                strictKnownCharacters: activeChars.length > 0,
+            }));
+        const macroStageStateBlock = stageStateEnabled ? renderStageState() : metaSenseHint;
         const standaloneStageState = stageStateStandalone
-            ? (hasCustomStageTpl
-                ? formatSnapshotSummary(latestSnapshot, {
+            ? renderStageState()
+            : (!stageStateEnabled ? metaSenseHint : '');
+
+        this._macroCache = {
+            directorPrompt: forMacrosOnly
+                ? directorPrompt
+                : buildDirectorPrompt({
+                    characterExpressions,
+                    characterCostumes,
+                    backgroundTags: bgTags,
+                    bgmTags,
+                    ambTags,
+                    sfxTags,
                     knownCharacters,
-                    template: scopedPrompts.stageStateTemplate,
-                    resolveActorName,
-                    activeDirectives: activeDirs,
+                    latestSnapshot,
                     chatMetadata: ctx?.chatMetadata || null,
-                    varStateBlock: varStateStandalone ? '' : mergedVarStateBlock,
-                    omitInlineVars: true,
-                })
-                : formatSparseStageState(latestSnapshot, {
-                    knownCharacters,
-                    activeDirectives: activeDirs,
+                    cgEnabled: Boolean(settings.cg?.enabled),
+                    cgRuleTemplate: scopedPrompts.cgRulePrompt || '',
+                    thoughtMode: Boolean(settings.thoughtMode),
+                    thoughtRuleTemplate: scopedPrompts.thoughtRuleTemplate || '',
+                    audioRuleTemplate: scopedPrompts.audioRuleTemplate || '',
+                    audioProxyEnabled: Object.values(settings.audioSourceModes || {}).some(m => m === 'netease' || m === 'freesound') || settings.audioSourceMode === 'netease',
+                    bgSourceMode,
+                    omitBgTags,
+                    omitAudioTags,
+                    omitExpressions: Boolean(settings.omitPromptExpressions),
+                    customTemplate,
+                    stageStateEnabled: false,
+                    embedStageState: false,
+                    enabledDirectives: activeDirs,
+                    directivePromptOverrides: dirCfg.directivePromptOverrides,
+                    customDirectives: resolveScopedCustomDirectives(settings, ctx),
                     resolveActorName,
-                    chatMetadata: ctx?.chatMetadata || null,
-                    varStateBlock: varStateStandalone ? '' : mergedVarStateBlock,
-                    omitInlineVars: true,
-                }))
-            : '';
+                }),
+            backgroundsBlock,
+            audioTagsBlock,
+            stageStateBlock: macroStageStateBlock,
+        };
+
+        const sceneScanText = resolveMatchedBgScanText(latestSnapshot?.bg?.tag, bgMappings, {
+            fuzzyMatch: settings.fuzzyTagMatch !== false,
+        });
 
         return {
             directorPrompt,
@@ -714,12 +989,10 @@ export class PromptInjector {
             stageStatePosition: stageStatePosition === 'follow' ? injectPosition : stageStatePosition,
             stageStateRole,
             stageStateDepth,
-            stageStateIsStandalone: stageStateStandalone,
-            standaloneVarState: varStateStandalone ? mergedVarStateBlock : '',
-            varStatePosition: varStatePosition === 'follow_stage' ? (stageStatePosition === 'follow' ? injectPosition : stageStatePosition) : varStatePosition,
-            varStateRole,
-            varStateDepth,
-            varStateIsStandalone: varStateStandalone,
+            stageStateIsStandalone: stageStateStandalone || (!stageStateEnabled && Boolean(metaSenseHint)),
+            sceneScanText,
+            storyPromptItems: storyResult.items || [],
+            storyActiveNode: storyResult.activeNode || null,
             ...(() => {
                 const cn = buildChoiceNudgeBlock({ settings, ctx, scopedPrompts, enabledDirectives: activeDirs });
                 const cnPos = normalizeInjectPosition(settings.choiceNudgePosition || 'in_chat');
@@ -744,24 +1017,28 @@ export class PromptInjector {
         const stageLoc = parts.stageStateIsStandalone
             ? formatInjectLocationLabel(parts.stageStatePosition, parts.stageStateDepth, parts.stageStateRole)
             : '';
-        const varLoc = parts.varStateIsStandalone
-            ? formatInjectLocationLabel(parts.varStatePosition, parts.varStateDepth, parts.varStateRole)
-            : '';
         const cnLoc = parts.choiceNudgeText
             ? formatInjectLocationLabel(parts.choiceNudgePosition, parts.choiceNudgeDepth, parts.choiceNudgeRole)
             : '';
-        const hasExtraBlocks = (parts.stageStateIsStandalone && parts.standaloneStageState) || (parts.varStateIsStandalone && parts.standaloneVarState) || Boolean(parts.choiceNudgeText);
+        const storyItems = Array.isArray(parts.storyPromptItems) ? parts.storyPromptItems : [];
+        const hasExtraBlocks = (parts.stageStateIsStandalone && parts.standaloneStageState) || Boolean(parts.choiceNudgeText) || storyItems.length > 0;
         const sections = [];
         const locParts = [`主规范：${mainLoc}`];
+        if (parts.sceneScanText) {
+            locParts.push(`世界书场景扫描：${parts.sceneScanText}`);
+        }
         if (hasExtraBlocks) {
             sections.push(`=== 主规范（${mainLoc}）===`, parts.directorPrompt);
             if (parts.stageStateIsStandalone && parts.standaloneStageState) {
                 sections.push('', `=== 独立舞台状态（${stageLoc}）===`, parts.standaloneStageState);
                 locParts.push(`舞台状态：${stageLoc}`);
             }
-            if (parts.varStateIsStandalone && parts.standaloneVarState) {
-                sections.push('', `=== 独立变量状态（${varLoc}）===`, parts.standaloneVarState);
-                locParts.push(`变量状态：${varLoc}`);
+            for (const item of storyItems) {
+                const itemLoc = formatInjectLocationLabel(item.position, item.depth, item.role);
+                sections.push('', `=== 剧情节点模块：${item.name}（${itemLoc}）===`, item.content);
+            }
+            if (storyItems.length > 0) {
+                locParts.push(`剧情节点：${parts.storyActiveNode?.title || '已启用'} (${storyItems.length} 块)`);
             }
             if (parts.choiceNudgeText) {
                 const lvLabel = parts.choiceNudgeLevel === 'hard' ? '硬提醒' : '软提醒';
@@ -770,14 +1047,16 @@ export class PromptInjector {
             }
         }
         const previewText = hasExtraBlocks ? sections.join('\n') : parts.directorPrompt;
-        const totalChars = (parts.directorPrompt?.length || 0) + (parts.standaloneStageState?.length || 0) + (parts.standaloneVarState?.length || 0) + (parts.choiceNudgeText?.length || 0);
+        const storyChars = storyItems.reduce((sum, it) => sum + (it.content?.length || 0), 0);
+        const totalChars = (parts.directorPrompt?.length || 0) + (parts.standaloneStageState?.length || 0) + (parts.choiceNudgeText?.length || 0) + storyChars;
         return {
             directorPrompt: previewText,
             injectPrompt: Boolean(settings.injectPrompt),
             injectPosition: parts.injectPosition,
             injectRole: parts.injectRole,
             injectDepth: parts.injectDepth,
-            locationLabel: hasExtraBlocks ? locParts.join(' | ') : mainLoc,
+            locationLabel: (hasExtraBlocks || locParts.length > 1) ? locParts.join(' | ') : mainLoc,
+            sceneScanText: parts.sceneScanText || '',
             charCount: totalChars,
             enabled: Boolean(settings.enabled),
         };
@@ -785,10 +1064,12 @@ export class PromptInjector {
 
     async onChatCompletionPromptReady(eventData) {
         const settings = this.getSettings();
-        if (!settings.enabled || (!settings.injectPrompt && settings.injectStageState === false && settings.injectVarState === false && settings.choiceNudgeEnabled === false)) return;
+        const ctx = this.getContext();
+        const hasStoryGraph = isStoryGraphActive(getScopedStoryGraph(settings, ctx));
+        if (!settings.enabled || (!settings.injectPrompt && settings.injectStageState === false && settings.choiceNudgeEnabled === false && !hasStoryGraph)) return;
         if (!eventData || !Array.isArray(eventData.chat)) return;
 
-        stripUnselectedBranchesFromChat(eventData.chat, this.getContext()?.chat || []);
+        stripUnselectedBranchesFromChat(eventData.chat, ctx?.chat || []);
 
         if (settings.stripHistoryCues) {
             stripHistoricalCues(eventData.chat, settings.historyKeepTurns ?? 1);
@@ -809,11 +1090,12 @@ export class PromptInjector {
                 role: parts.stageStateRole,
             });
         }
-        if (parts.standaloneVarState) {
-            injectPromptMessage(eventData.chat, parts.standaloneVarState, {
-                position: parts.varStatePosition,
-                depth: parts.varStateDepth,
-                role: parts.varStateRole,
+        for (const item of (parts.storyPromptItems || [])) {
+            if (!item?.content) continue;
+            injectPromptMessage(eventData.chat, item.content, {
+                position: item.position,
+                depth: item.depth,
+                role: item.role,
             });
         }
         if (parts.choiceNudgeText) {
@@ -830,11 +1112,24 @@ export class PromptInjector {
         const settings = this.getSettings();
         if (typeof ctx.setExtensionPrompt !== 'function') return;
 
-        if (!settings.enabled || (!settings.injectPrompt && settings.injectStageState === false && settings.injectVarState === false && settings.choiceNudgeEnabled === false) || ctx.main_api === 'openai') {
+        const clearStorySlots = (fromIdx = 0) => {
+            const prevCount = this._lastStoryModCount || 0;
+            for (let i = fromIdx; i < prevCount; i++) {
+                ctx.setExtensionPrompt(`ST-Galgame-Engine-StoryMod-${i}`, '', 1, 0);
+            }
+            this._lastStoryModCount = fromIdx;
+        };
+
+        const hasStoryGraph = isStoryGraphActive(getScopedStoryGraph(settings, ctx));
+        if (!settings.enabled || (!settings.injectPrompt && settings.injectStageState === false && settings.choiceNudgeEnabled === false && !hasStoryGraph) || ctx.main_api === 'openai') {
             ctx.setExtensionPrompt('ST-Galgame-Engine', '', 1, 0);
             ctx.setExtensionPrompt('ST-Galgame-Engine-StageState', '', 1, 0);
             ctx.setExtensionPrompt('ST-Galgame-Engine-VarState', '', 1, 0);
             ctx.setExtensionPrompt('ST-Galgame-Engine-ChoiceNudge', '', 1, 0);
+            if (!settings.enabled) {
+                this.clearSceneScanPrompt();
+            }
+            clearStorySlots(0);
             return;
         }
 
@@ -850,7 +1145,21 @@ export class PromptInjector {
         const toStRole = (r) => (r === 'user' ? 1 : (r === 'assistant' ? 2 : 0));
         ctx.setExtensionPrompt('ST-Galgame-Engine', parts.directorPrompt, toStPos(parts.injectPosition), parts.injectDepth, false, toStRole(parts.injectRole));
         ctx.setExtensionPrompt('ST-Galgame-Engine-StageState', parts.standaloneStageState, toStPos(parts.stageStatePosition), parts.stageStateDepth, false, toStRole(parts.stageStateRole));
-        ctx.setExtensionPrompt('ST-Galgame-Engine-VarState', parts.standaloneVarState, toStPos(parts.varStatePosition), parts.varStateDepth, false, toStRole(parts.varStateRole));
+        ctx.setExtensionPrompt('ST-Galgame-Engine-VarState', '', 1, 0);
         ctx.setExtensionPrompt('ST-Galgame-Engine-ChoiceNudge', parts.choiceNudgeText || '', toStPos(parts.choiceNudgePosition), parts.choiceNudgeDepth, false, toStRole(parts.choiceNudgeRole));
+
+        const storyItems = Array.isArray(parts.storyPromptItems) ? parts.storyPromptItems : [];
+        for (let i = 0; i < storyItems.length; i++) {
+            const item = storyItems[i];
+            ctx.setExtensionPrompt(
+                `ST-Galgame-Engine-StoryMod-${i}`,
+                item.content || '',
+                toStPos(item.position),
+                item.depth,
+                false,
+                toStRole(item.role)
+            );
+        }
+        clearStorySlots(storyItems.length);
     }
 }

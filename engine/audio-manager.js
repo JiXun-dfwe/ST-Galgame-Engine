@@ -10,6 +10,15 @@ import { getProxyBase, resolveProxyUrl } from '../core/proxy-config.js';
  */
 import { getScopedAudioPools } from '../core/constants.js';
 import { fuzzyMatchTag, hasExactTagAlias } from '../core/tag-matcher.js';
+import { logDebug } from '../core/utils.js';
+
+const BUILTIN_SYNTH_LOOP_PERIODS = Object.freeze({
+    tick: 1000,
+    heartbeat: 850,
+    beep: 1100,
+    footsteps: 900,
+    tinnitus: 2200,
+});
 
 export class AudioManager {
     constructor({ getSettings, getContext = null }) {
@@ -877,9 +886,25 @@ export class AudioManager {
                 if (this._sfxLoopNode.stop) this._sfxLoopNode.stop();
                 if (this._sfxLoopNode.disconnect) this._sfxLoopNode.disconnect();
                 if (this._sfxLoopNode.pause) { this._disposeAudioElement(this._sfxLoopNode); }
-            } catch {}
+            } catch (err) {
+                logDebug('audio-manager', 'Failed to dispose sfx loop node:', err);
+            }
             this._sfxLoopNode = null;
         }
+    }
+
+    _startBuiltinSynthLoop(tag) {
+        const loopPeriod = BUILTIN_SYNTH_LOOP_PERIODS[String(tag || '').toLowerCase()];
+        if (!loopPeriod || !this._playBuiltinSynthSfx(tag)) return false;
+        if (this._sfxLoopInterval) {
+            clearInterval(this._sfxLoopInterval);
+            this._sfxLoopInterval = null;
+        }
+        this._sfxLoopInterval = setInterval(() => {
+            if (this.currentSfxLoopTag !== tag) return;
+            this._playBuiltinSynthSfx(tag);
+        }, loopPeriod);
+        return true;
     }
 
     playSfxLoop(tag) {
@@ -898,7 +923,9 @@ export class AudioManager {
                         const src = this.ctx.createBufferSource();
                         src.buffer = audioBuffer; src.loop = true; src.connect(this.sfxBusGain); src.start(0);
                         this._sfxLoopNode = src; return;
-                    } catch {}
+                    } catch (err) {
+                        logDebug('audio-manager', 'WebAudio sfx loop start failed, falling back to Audio element:', err);
+                    }
                 }
                 const plain = new Audio(resolveProxyUrl(targetUrl)); plain.loop = true; plain.volume = this._getFallbackVolume('sfx');
                 let failed = false;
@@ -929,24 +956,11 @@ export class AudioManager {
             this._resolveAudioUrl('sfx', cleanTag, { loop: true }).then((resolvedUrl) => {
                 if (this.currentSfxLoopTag !== myTag) return;
                 if (resolvedUrl) { startLoopUrl(resolvedUrl, myTag, true); return; }
-                const loopPeriod = { tick: 1000, heartbeat: 850, beep: 1100, footsteps: 900, tinnitus: 2200 }[cleanTag.toLowerCase()];
-                if (loopPeriod && this._playBuiltinSynthSfx(cleanTag)) {
-                    this._sfxLoopInterval = setInterval(() => {
-                        if (this.currentSfxLoopTag !== myTag) return;
-                        this._playBuiltinSynthSfx(myTag);
-                    }, loopPeriod);
-                }
+                this._startBuiltinSynthLoop(myTag);
             });
             return true;
         }
-        const loopPeriod = { tick: 1000, heartbeat: 850, beep: 1100, footsteps: 900, tinnitus: 2200 }[cleanTag.toLowerCase()];
-        if (loopPeriod && this._playBuiltinSynthSfx(cleanTag)) {
-            this._sfxLoopInterval = setInterval(() => {
-                if (this.currentSfxLoopTag !== cleanTag) return;
-                this._playBuiltinSynthSfx(cleanTag);
-            }, loopPeriod);
-            return true;
-        }
+        if (this._startBuiltinSynthLoop(cleanTag)) return true;
         this.currentSfxLoopTag = null;
         return false;
     }

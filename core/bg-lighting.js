@@ -7,10 +7,10 @@ const DEFAULT_LIGHTING = Object.freeze({
     source: 'default',
 });
 
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+import { clamp } from './utils.js';
 const round2 = (v) => Math.round(v * 100) / 100;
 
-export function buildLightingFilter({ brightness = 1, saturate = 1, contrast = 1, sepia = 0 } = {}) {
+function buildLightingFilter({ brightness = 1, saturate = 1, contrast = 1, sepia = 0 } = {}) {
     const parts = [
         `brightness(${round2(brightness)})`,
         `saturate(${round2(saturate)})`,

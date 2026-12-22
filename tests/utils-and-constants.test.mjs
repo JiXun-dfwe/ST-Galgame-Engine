@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHtml, readBlobAsDataUrl, readBlobAsBase64 } from '../core/utils.js';
+import { escapeHtml, readBlobAsDataUrl, readBlobAsBase64, normalizeRelativeFilePath, clamp } from '../core/utils.js';
 import {
     resolveTargetAudioPools,
     isAudioTagInPool,
@@ -11,10 +11,23 @@ import {
 import { createFloorProgressStore } from '../core/floor-progress-store.js';
 
 describe('core/utils', () => {
+    it('clamp bounds numbers within [min, max]', () => {
+        assert.equal(clamp(5, 0, 10), 5);
+        assert.equal(clamp(-3, 0, 10), 0);
+        assert.equal(clamp(42, 0, 10), 10);
+    });
+
     it('escapeHtml escapes &, <, >, ", \'', () => {
         assert.equal(escapeHtml('<div data-x="a\'b">&</div>'), '&lt;div data-x=&quot;a&#39;b&quot;&gt;&amp;&lt;/div&gt;');
         assert.equal(escapeHtml(null), '');
         assert.equal(escapeHtml(42), '42');
+    });
+
+    it('normalizeRelativeFilePath strips query, hash, leading slashes and decodes URI', () => {
+        assert.equal(normalizeRelativeFilePath('/user/files/stge_%E7%99%BD%E7%9F%B3.png?v=1#top'), 'user/files/stge_白石.png');
+        assert.equal(normalizeRelativeFilePath('///a/b/c.wav'), 'a/b/c.wav');
+        assert.equal(normalizeRelativeFilePath('  %E0%A4%A  '), '%E0%A4%A');
+        assert.equal(normalizeRelativeFilePath(null), '');
     });
 
     it('readBlobAsDataUrl & readBlobAsBase64 decode FileReader result', async () => {

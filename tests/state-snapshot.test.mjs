@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import {
     createEmptySnapshot,
     computeSnapshotFromCues,
-    findNearestSnapshot, collectEndingCgSlides } from '../core/state-snapshot.js';
+    findNearestSnapshot,
+    readMessageSnapshot,
+    resolveLatestSnapshot,
+    isFullStageSnapshot,
+    collectEndingCgSlides,
+} from '../core/state-snapshot.js';
+import { parseScriptWithErrors } from '../core/script-parser.js';
+import { DialoguePlayer } from '../engine/dialogue-player.js';
 
 describe('core/state-snapshot', () => {
     it('computes stage snapshot across bg, bgm, show, sprite and hide cues', () => {
@@ -64,5 +71,125 @@ describe('core/state-snapshot', () => {
             ],
         });
         assert.deepEqual(fallback.map(s => s.url), ['/cg/1.png', '/cg/2.png']);
+    });
+
+    it('ignores partial metadata-only snapshots on floor 0 so BGM carries over when replaying floor 2', () => {
+        const floor0 = {
+            is_user: false,
+            mes: '<vn_script>\n@bg(classroom)\n@bgm(opening_theme)\nAlice: "欢迎。"\n@choice(打招呼, 保持沉默)\n</vn_script>',
+            extra: { galgameSnapshot: { version: 1, selectedChoice: '打招呼' } },
+        };
+        const floor1 = { is_user: true, mes: '打招呼' };
+        const floor2 = { is_user: false, mes: '<vn_script>\nAlice: "你好！"\n</vn_script>' };
+        const chat = [floor0, floor1, floor2];
+
+        assert.equal(isFullStageSnapshot(floor0.extra.galgameSnapshot), false);
+        assert.equal(readMessageSnapshot(chat, 0), null);
+
+        const prevSnap = resolveLatestSnapshot(chat, 1, (raw) => parseScriptWithErrors(raw).cues);
+        assert.equal(prevSnap.bgm, 'opening_theme');
+        assert.equal(prevSnap.bg?.tag, 'classroom');
+        assert.equal(prevSnap.selectedChoice, '打招呼');
+    });
+
+    it('treats @choice on historical floor 0 as branch-create instead of submitting on top of floor 2', async () => {
+        const chat = [
+            { is_user: false, mes: '<vn_script>\n@choice(去天台, 留在教室)\n</vn_script>', extra: {} },
+            { is_user: true, mes: '去天台' },
+            { is_user: false, mes: '<vn_script>\nAlice: "第二楼回复"\n</vn_script>', extra: {} },
+        ];
+        let confirmResult = false;
+        const slashCalls = [];
+        const submitted = [];
+        const mockCtx = {
+            chat,
+            POPUP_RESULT: { AFFIRMATIVE: 1 },
+            Popup: { show: { confirm: async () => (confirmResult ? 1 : 0) } },
+        };
+        const prevST = globalThis.SillyTavern;
+        const prevWin = globalThis.window;
+        const prevDoc = globalThis.document;
+        globalThis.SillyTavern = { getContext: () => mockCtx };
+        globalThis.window = {
+            STGalgameEngine: {},
+            toastr: { warning() {} },
+            addEventListener() {},
+            removeEventListener() {},
+        };
+        globalThis.document = {
+            addEventListener() {},
+            removeEventListener() {},
+        };
+
+        let player = null;
+        try {
+            player = new DialoguePlayer({
+                stageRenderer: { showChoices: async (opts) => opts[1] },
+                audioManager: { unlock() {} },
+                ttsRouter: null,
+                tavernBridge: {
+                    getContext: () => mockCtx,
+                    getChoiceAnchorInfo: () => null,
+                    registerChoiceAnchor: async () => null,
+                    recordChoiceAnchor: async () => null,
+                    recordSelectedChoice: async () => {},
+                    executeSlashCommand: async (cmd) => {
+                        slashCalls.push(cmd);
+                        chat.splice(1); // simulate switching to newly created branch ending at floor 0
+                        return { ok: true, pipe: 'Branch #1' };
+                    },
+                    submitChoiceText: (text) => { submitted.push(text); return true; },
+                },
+                cgOrchestrator: null,
+                getSettings: () => ({ enabled: true, choiceSendMode: 'auto' }),
+            });
+
+            const choiceCue = {
+                type: 'choice',
+                hasBranch: false,
+                options: [
+                    { raw: '去天台', label: '去天台' },
+                    { raw: '留在教室', label: '留在教室' },
+                ],
+            };
+
+            // 1. User cancels branch confirmation -> neither /branch-create nor submitChoiceText runs
+            confirmResult = false;
+            await player._executeCue(choiceCue, null, 0, player._sessionId);
+            assert.deepEqual(slashCalls, []);
+            assert.deepEqual(submitted, []);
+
+            // 2. User confirms branch creation -> runs /branch-create 0 first, then submits choice on new branch
+            confirmResult = true;
+            await player._executeCue(choiceCue, null, 0, player._sessionId);
+            assert.deepEqual(slashCalls, ['/branch-create 0']);
+            assert.deepEqual(submitted, ['留在教室']);
+        } finally {
+            player?.destroy?.();
+            globalThis.SillyTavern = prevST;
+            globalThis.window = prevWin;
+            globalThis.document = prevDoc;
+        }
+    });
+
+    it('sanitizes dirty narrative-clause actor keys from previously persisted galgameSnapshot', () => {
+        const chat = [{
+            is_user: false,
+            mes: '<vn_script>\n@bg(旧图书室_窗边)\n</vn_script>',
+            extra: {
+                galgameSnapshot: {
+                    bg: { tag: "旧图书室_窗边" },
+                    activeSprites: {
+                        "朝仓汐": { expression: "轻叹", position: "center", distance: "close", visible: true },
+                        "而紧挨着我下面那一行日期，签着工整清秀的三个字": { expression: "neutral", position: "center", visible: true },
+                    },
+                    lastSpeaker: "而紧挨着我下面那一行日期，签着工整清秀的三个字",
+                },
+            },
+        }];
+        const snap = resolveLatestSnapshot(chat, 0);
+        assert.ok(snap.activeSprites["朝仓汐"]);
+        assert.equal(snap.activeSprites["而紧挨着我下面那一行日期，签着工整清秀的三个字"], undefined);
+        assert.equal(snap.lastSpeaker, null);
     });
 });

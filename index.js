@@ -1,5 +1,6 @@
 import {
     EXTENSION_NAME,
+    SNAPSHOT_KEY,
     DEFAULT_SETTINGS,
     ensureDefaultsInPlace,
     getScopedVoiceBindings,
@@ -10,16 +11,20 @@ import { resolveScopedCustomDirectives } from './core/directive-registry.js';
 import { PromptInjector } from './core/prompt-injector.js';
 import {
     computeSnapshotFromCues,
+    createEmptySnapshot,
+    readMessageSnapshot,
     findNearestSnapshot,
     saveMessageSnapshot,
 } from './core/state-snapshot.js';
+import { getScopedStoryGraph, isStoryGraphActive } from './core/story-graph.js';
 import { TavernBridge } from './core/tavern-bridge.js';
 import { ensureRegexPresetsInstalled, setRegexPresetsEnabled } from './core/regex-manager.js';
 import { attachTimelinesBridge } from './core/timelines-bridge.js';
 import { createMetaBehaviorTracker, createMetaEffectsController, pickMetaWhisperLine } from './core/meta-effects.js';
 import { LOCAL_KEYS_VAR, PENDING_LOCKS_VAR, registerPendingLock as registerLockEntry, pruneUnlockedLocks, serializePendingLocks, parseLocalKeys } from './core/lock-system.js';
 import { TIMER_EXPIRED_VAR, getExpiredTimerTarget, recordExpiredTimer, serializeExpiredTimers } from './core/timer-system.js';
-import { initBranchTreeModal, openBranchTreeModal } from './ui/branch-tree-modal.js';
+import { initBranchTreeModal, openBranchTreeModal, isBranchTreeModalOpen, refreshStoryGraphEditor } from './ui/branch-tree-modal.js';
+import { generateWithReference } from './workbench/image-api-adapter.js';
 import { StageRenderer } from './engine/stage-renderer.js';
 import { DialoguePlayer } from './engine/dialogue-player.js';
 import { StreamingPlayer } from './engine/streaming-player.js';
@@ -79,7 +84,51 @@ const runtime = {
         results: new Map(),
         lastActorKey: null,
     },
+    isUserGenerating: false,
+    pendingChoiceBadgeText: '',
+    isGenerationBadgeActive: false,
+    latestFloorAtEnd: false,
 };
+
+function formatChoiceSubmittingText(label) {
+    const clean = String(label || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '正在生成回复…';
+    const clipped = clean.length > 14 ? `${clean.slice(0, 14)}…` : clean;
+    return `已选：${clipped} · 正在生成…`;
+}
+
+function showGenerationWaitBadge(customText = '') {
+    const s = getSettings();
+    if (!s?.enabled) return;
+    const text = String(customText || runtime.pendingChoiceBadgeText || '等待 AI 回复…').trim();
+    runtime.isGenerationBadgeActive = true;
+    runtime.stageRenderer?.setPrefetchBadge?.('loading', text);
+}
+
+function clearGenerationWaitBadge() {
+    runtime.pendingChoiceBadgeText = '';
+    if (!runtime.isGenerationBadgeActive) return;
+    runtime.isGenerationBadgeActive = false;
+    if (!runtime.takeoverPrefetcher?.isQuietRunning?.()) {
+        runtime.stageRenderer?.setPrefetchBadge?.('hidden');
+    }
+}
+
+function syncFloorEndBar() {
+    const s = getSettings();
+    const modeActive = Boolean(s?.enabled && (s?.immersiveMode || s?.aiTakeoverMode));
+    const choiceVisible = Boolean(runtime.stageRenderer?.isChoiceVisible?.());
+    const activeView = window.STGalgameEngine?.getActiveViewFloor?.();
+    const isViewingLatest = activeView === null || activeView === undefined
+        ? true
+        : Boolean(window.STGalgameEngine?.isLatestFloor?.(activeView));
+    const shouldShow = modeActive
+        && !runtime.isUserGenerating
+        && !choiceVisible
+        && runtime.latestFloorAtEnd
+        && isViewingLatest;
+    runtime.stageRenderer?.setFloorEndBarVisible?.(shouldShow);
+}
 
 function parseMessageAt(messageIndex) {
     const ctx = getContext();
@@ -93,6 +142,38 @@ function parseMessageAt(messageIndex) {
         customDirectives: resolveScopedCustomDirectives(s, ctx),
         seedPrefix: String(msg.send_date || messageIndex),
     });
+}
+
+function resolveSnapshotUpTo(chat, upToIndex) {
+    if (!Array.isArray(chat) || chat.length === 0 || upToIndex < 0) return createEmptySnapshot();
+    const end = Math.min(upToIndex, chat.length - 1);
+    let baseIdx = -1;
+    let snap = null;
+    for (let i = end; i >= 0; i--) {
+        const found = readMessageSnapshot(chat, i);
+        if (found) {
+            baseIdx = i;
+            snap = found;
+            break;
+        }
+    }
+    if (!snap) snap = createEmptySnapshot();
+    const storyGraph = getScopedStoryGraph(getSettings(), getContext());
+    const activeGraph = isStoryGraphActive(storyGraph) ? storyGraph : null;
+    for (let i = baseIdx + 1; i <= end; i++) {
+        const msg = chat[i];
+        if (!msg || msg.is_user) continue;
+        const parsed = parseMessageAt(i);
+        if (parsed?.cues?.length) {
+            snap = computeSnapshotFromCues(snap, parsed.cues, { storyGraph: activeGraph });
+        }
+        const rawMeta = msg.extra?.[SNAPSHOT_KEY];
+        if (rawMeta && typeof rawMeta === 'object') {
+            if (rawMeta.selectedChoice && !snap.selectedChoice) snap.selectedChoice = rawMeta.selectedChoice;
+            if (rawMeta.ending && !snap.ending) snap.ending = { ...rawMeta.ending };
+        }
+    }
+    return snap;
 }
 
 async function enhanceMessageFloor(messageIndex, { persistSnapshot = false } = {}) {
@@ -125,8 +206,11 @@ async function enhanceMessageFloor(messageIndex, { persistSnapshot = false } = {
     }
 
     if (persistSnapshot) {
-        const prevSnap = findNearestSnapshot(chat, messageIndex - 1);
-        const computed = computeSnapshotFromCues(prevSnap, parsed.cues);
+        const prevSnap = resolveSnapshotUpTo(chat, messageIndex - 1);
+        const storyGraph = getScopedStoryGraph(s, ctx);
+        const computed = computeSnapshotFromCues(prevSnap, parsed.cues, {
+            storyGraph: isStoryGraphActive(storyGraph) ? storyGraph : null,
+        });
         await saveMessageSnapshot(ctx, messageIndex, computed);
     }
 }
@@ -198,7 +282,11 @@ function bindLifecycleEvents() {
 
     eventSource.on(event_types.GENERATION_STARTED, (type, _opts, dryRun) => {
         if (type === 'quiet' || dryRun || runtime.takeoverPrefetcher?.isQuietRunning?.()) return;
-        runtime.takeoverPrefetcher?.invalidate('user_generation_started');
+        runtime.isUserGenerating = true;
+        runtime.latestFloorAtEnd = false;
+        syncFloorEndBar();
+        runtime.takeoverPrefetcher?.invalidate('user_generation_started', { keepBadge: true });
+        showGenerationWaitBadge();
         window.STGalgameEngine?.setActiveViewFloor?.(null, { waitFrame: false });
         const curSettings = getSettings();
         const curCtx = getContext();
@@ -254,6 +342,7 @@ function bindLifecycleEvents() {
                         }
                     }
                 }
+                if (scan.newCues.some(c => c?.blocking)) clearGenerationWaitBadge();
                 runtime.streamingPlayer.appendCues(scan.newCues);
             }
 
@@ -296,12 +385,25 @@ function bindLifecycleEvents() {
                 runtime.streamingPlayer.teardown();
             }
         }
+        runtime.isUserGenerating = false;
+        runtime.latestFloorAtEnd = false;
+        clearGenerationWaitBadge();
+        syncFloorEndBar();
         await window.STGalgameEngine?.setActiveViewFloor?.(idx, { waitFrame: false });
         clearSavedFloorProgress(idx);
         runtime.dialoguePlayer?.setActiveFloor(idx);
         await enhanceMessageFloor(idx, { persistSnapshot: true });
         runtime.takeoverPrefetcher?.scheduleForFloor(idx);
     });
+
+    const onGenerationDoneOrStopped = () => {
+        if (runtime.takeoverPrefetcher?.isQuietRunning?.()) return;
+        runtime.isUserGenerating = false;
+        clearGenerationWaitBadge();
+        syncFloorEndBar();
+    };
+    if (event_types.GENERATION_ENDED) eventSource.on(event_types.GENERATION_ENDED, onGenerationDoneOrStopped);
+    if (event_types.GENERATION_STOPPED) eventSource.on(event_types.GENERATION_STOPPED, onGenerationDoneOrStopped);
 
     const onMessageRewind = async (messageIndex) => {
         if (!getSettings().enabled) return;
@@ -316,7 +418,7 @@ function bindLifecycleEvents() {
         runtime.takeoverPrefetcher?.invalidate('rewind');
         runtime.metaTracker?.recordBranchJump?.();
         runtime.metaEffects?.resetAll?.();
-        const prevSnap = findNearestSnapshot(chat, idx - 1);
+        const prevSnap = resolveSnapshotUpTo(chat, idx - 1);
         await runtime.stageRenderer.restoreFromSnapshot(prevSnap, { mesId: idx > 0 ? idx - 1 : null });
         runtime.audioManager.restoreFromSnapshot(prevSnap);
         runtime.tavernBridge.clearAppliedExpressionCache();
@@ -344,7 +446,7 @@ function bindLifecycleEvents() {
         runtime.dialoguePlayer?.clearFloorErrors?.(idx, { keepParse: false });
         runtime.dialoguePlayer?.abortPlayback();
         runtime.cgOrchestrator?.abortAll();
-        const prevSnap = findNearestSnapshot(chat, idx - 1);
+        const prevSnap = resolveSnapshotUpTo(chat, idx - 1);
         const parsed = parseMessageAt(idx);
         const cues = parsed?.cues || [];
         const blockingIndices = [];
@@ -365,7 +467,8 @@ function bindLifecycleEvents() {
         }
         await runtime.stageRenderer.restoreFromSnapshot(targetSnap, { instantBg: true, mesId: idx });
         runtime.audioManager.restoreFromSnapshot(targetSnap);
-        await runtime.tavernBridge.restoreSpritesFromSnapshot(targetSnap, { force: false });
+        runtime.tavernBridge.clearAppliedExpressionCache();
+        await runtime.tavernBridge.restoreSpritesFromSnapshot(targetSnap, { force: true });
         await enhanceMessageFloor(idx, { persistSnapshot: true });
     };
 
@@ -374,12 +477,26 @@ function bindLifecycleEvents() {
 
     if (event_types.MESSAGE_SENT) {
         eventSource.on(event_types.MESSAGE_SENT, () => {
-            runtime.takeoverPrefetcher?.invalidate('user_message_sent');
+            runtime.takeoverPrefetcher?.invalidate('user_message_sent', { keepBadge: Boolean(runtime.isGenerationBadgeActive || runtime.pendingChoiceBadgeText) });
             runtime.metaTracker?.recordUserMessage?.();
+            if (document.body?.classList?.contains('stge-immersive-input-open')) {
+                runtime.stageRenderer?.toggleImmersiveInput?.(false);
+            }
+            runtime.latestFloorAtEnd = false;
+            syncFloorEndBar();
         });
     }
     if (event_types.CHAT_CHANGED) {
+        let chatChangeToken = 0;
+        let chatChangeTimers = [];
+        const clearChatChangeTimers = () => { for (const id of chatChangeTimers) clearTimeout(id); chatChangeTimers = []; };
         eventSource.on(event_types.CHAT_CHANGED, async () => {
+            const myToken = ++chatChangeToken;
+            clearChatChangeTimers();
+            runtime.isUserGenerating = false;
+            runtime.latestFloorAtEnd = false;
+            clearGenerationWaitBadge();
+            syncFloorEndBar();
             runtime.takeoverPrefetcher?.invalidate('chat_changed');
             runtime.metaEffects?.resetAll?.();
             runtime.metaTracker?.reset?.();
@@ -397,9 +514,9 @@ function bindLifecycleEvents() {
             } else {
                 runtime.tavernBridge?.clearHiddenSprites?.();
             }
-            setTimeout(() => runtime.floorControls?.injectButtonsForAllRenderedMessages(), 120);
+            chatChangeTimers.push(setTimeout(() => { if (myToken === chatChangeToken) runtime.floorControls?.injectButtonsForAllRenderedMessages(); }, 120));
             window.STGalgameEngine?.setActiveViewFloor?.(null, { waitFrame: false });
-            setTimeout(() => window.STGalgameEngine?.syncSingleFloorView?.(), 140);
+            chatChangeTimers.push(setTimeout(() => { if (myToken === chatChangeToken) window.STGalgameEngine?.syncSingleFloorView?.(); }, 140));
 
             if (!getSettings().enabled) return;
             const chat = getContext().chat || [];
@@ -409,15 +526,16 @@ function bindLifecycleEvents() {
             }
             const hasVnScript = latestAiIdx >= 0 && /<vn_script>/i.test(chat[latestAiIdx]?.mes || '');
             const snapIdx = hasVnScript ? latestAiIdx - 1 : chat.length - 1;
-            const snap = snapIdx >= 0 ? findNearestSnapshot(chat, snapIdx) : null;
+            const snap = snapIdx >= 0 ? resolveSnapshotUpTo(chat, snapIdx) : null;
             runtime.audioManager.restoreFromSnapshot(snap);
             await Promise.all([
                 runtime.stageRenderer.restoreFromSnapshot(snap, { instantBg: true, mesId: snapIdx >= 0 ? snapIdx : null }),
                 runtime.tavernBridge.restoreSpritesFromSnapshot(snap, { force: true }),
             ]);
+            if (myToken !== chatChangeToken) return;
             // Guard against SillyTavern's async chat background loader overwriting #bg1 after CHAT_CHANGED
-            setTimeout(() => {
-                if (!getSettings().enabled) return;
+            chatChangeTimers.push(setTimeout(() => {
+                if (myToken !== chatChangeToken || !getSettings().enabled) return;
                 const sr = runtime.stageRenderer;
                 if (sr?.currentBgTag && sr?.currentBgUrl) {
                     const bg1 = document.getElementById('bg1');
@@ -425,7 +543,7 @@ function bindLifecycleEvents() {
                         sr.setBackground(sr.currentBgTag, 'crossfade', { skipCutscene: true, force: true, instant: true });
                     }
                 }
-            }, 280);
+            }, 280));
         });
     }
 
@@ -479,6 +597,17 @@ function initExtension() {
         stageRenderer: runtime.stageRenderer,
     });
     runtime.stageRenderer.resolveCgUrl = (cgCue, mesId = null) => runtime.cgOrchestrator?.resolveCachedCgUrl(cgCue, { mesId });
+    runtime.stageRenderer.onFloorEndContinue = () => {
+        const s = getSettings();
+        if (!s?.enabled) return;
+        const latestIdx = getLatestAiMesId();
+        if (s.aiTakeoverMode && latestIdx !== null && window.STGalgameEngine?.advanceToNextFloor?.(latestIdx)) {
+            return;
+        }
+        runtime.pendingChoiceBadgeText = '正在推进剧情…';
+        showGenerationWaitBadge('正在推进剧情…');
+        runtime.tavernBridge?.submitChoiceText('[继续推进剧情]', 'auto');
+    };
     runtime.metaTracker = createMetaBehaviorTracker();
     runtime.metaTracker.attach(document);
     runtime.metaEffects = createMetaEffectsController({
@@ -508,6 +637,8 @@ function initExtension() {
         cgOrchestrator: runtime.cgOrchestrator,
         getSettings,
         onBranchSelected: (mesId, info) => runtime.takeoverPrefetcher?.scheduleForBranch(mesId, info),
+        isBranchTreeModalOpen,
+        onStoryGraphChanged: refreshStoryGraphEditor,
     });
     runtime.takeoverPrefetcher = new TakeoverPrefetcher({
         getContext,
@@ -565,7 +696,7 @@ function initExtension() {
             const hasMesId = mesId !== null && mesId !== undefined && !Number.isNaN(Number(mesId));
             const targetMesId = hasMesId ? (includeCurrentFloor ? Number(mesId) : Number(mesId) - 1) : null;
             if (targetMesId === null || targetMesId >= 0) {
-                const mvuCtx = runtime.tavernBridge?.isMvuBridgeEnabled?.() ? runtime.tavernBridge.readMvuData(targetMesId) : null;
+                const mvuCtx = runtime.tavernBridge?.readMvuData?.(targetMesId) || null;
                 if (mvuCtx?.data?.stat_data) {
                     const parts = clean.split('.').map(p => p.trim()).filter(Boolean);
                     let cur = mvuCtx.data.stat_data;
@@ -573,15 +704,7 @@ function initExtension() {
                         if (cur && typeof cur === 'object' && Object.prototype.hasOwnProperty.call(cur, p)) cur = cur[p];
                         else { cur = undefined; break; }
                     }
-                    if (cur !== undefined) return cur;
-                }
-            }
-            const chat = ctx?.chat;
-            const startIdx = targetMesId !== null ? targetMesId : (Array.isArray(chat) ? chat.length - 1 : -1);
-            if (Array.isArray(chat) && startIdx >= 0) {
-                for (let i = Math.min(startIdx, chat.length - 1); i >= 0; i--) {
-                    const vars = chat[i]?.extra?.galgameSnapshot?.vars;
-                    if (vars && Object.prototype.hasOwnProperty.call(vars, clean)) return vars[clean];
+                    if (cur !== undefined) return (Array.isArray(cur) && cur.length >= 1) ? cur[0] : cur;
                 }
             }
             return undefined;
@@ -640,6 +763,12 @@ function initExtension() {
     runtime.streamingPlayer = new StreamingPlayer({
         onCue: (cue, nextSpeakable) => runtime.dialoguePlayer.handleCue(cue, nextSpeakable, runtime.streamingPlayer.mesId),
         onProgress: (mesId, text, hasMore) => runtime.floorControls.updateFloorProgress(mesId, text, hasMore),
+        onFloorEndStateChange: (mesId, isEnd) => {
+            if (window.STGalgameEngine?.isLatestFloor?.(mesId)) {
+                runtime.latestFloorAtEnd = Boolean(isEnd);
+                syncFloorEndBar();
+            }
+        },
         getSettings,
     });
     runtime.dialoguePlayer.setStreamingPlayer(runtime.streamingPlayer);
@@ -677,7 +806,7 @@ function initExtension() {
         const targetIdx = Number(mesId);
         runtime.dialoguePlayer?.abortPlayback();
         runtime.cgOrchestrator?.abortAll();
-        const snap = findNearestSnapshot(getContext().chat || [], targetIdx);
+        const snap = resolveSnapshotUpTo(getContext().chat || [], targetIdx);
         runtime.audioManager?.restoreFromSnapshot(snap);
         await Promise.all([
             runtime.stageRenderer?.restoreFromSnapshot(snap, { instantBg: true, mesId: targetIdx }),
@@ -686,7 +815,7 @@ function initExtension() {
         runtime.dialoguePlayer?.setActiveFloor(targetIdx);
     };
 
-    const { getActiveViewFloor, setActiveViewFloor, syncSingleFloorView } = createSingleFloorView({
+    const { getLatestAiMesId, getActiveViewFloor, setActiveViewFloor, syncSingleFloorView } = createSingleFloorView({
         getContext,
         getSettings,
         restoreFloorSnapshot,
@@ -741,6 +870,13 @@ function initExtension() {
         createFloorController: (adapter) => new FloorController({
             ...adapter,
             canTakeoverContinue: adapter?.canTakeoverContinue || (() => Boolean(getSettings().aiTakeoverMode)),
+            onFloorEndStateChange: (isEnd) => {
+                adapter?.onFloorEndStateChange?.(isEnd);
+                if (!adapter?.isLatestFloor || adapter.isLatestFloor()) {
+                    runtime.latestFloorAtEnd = Boolean(isEnd);
+                    syncFloorEndBar();
+                }
+            },
         }),
         parseGalData: (raw) => {
             const s = getSettings();
@@ -763,6 +899,14 @@ function initExtension() {
         syncSingleFloorView,
         openBranchTree: openBranchTreeModal,
         setPrefetchBadge: (state, text) => runtime.stageRenderer?.setPrefetchBadge?.(state, text),
+        markChoiceSubmitting: (choiceLabel) => {
+            runtime.pendingChoiceBadgeText = formatChoiceSubmittingText(choiceLabel);
+            runtime.latestFloorAtEnd = false;
+            syncFloorEndBar();
+            showGenerationWaitBadge(runtime.pendingChoiceBadgeText);
+        },
+        toggleImmersiveInput: (force = null) => runtime.stageRenderer?.toggleImmersiveInput?.(force),
+        syncFloorEndBar,
         setImmersiveMode: (enabled) => {
             const s = getSettings();
             s.immersiveMode = Boolean(enabled);
@@ -772,10 +916,11 @@ function initExtension() {
             runtime.stageRenderer?.syncNativeVisibility?.();
         },
         restoreFloorSnapshot,
+        resolveSnapshotUpTo: (mesId) => resolveSnapshotUpTo(getContext().chat || [], Number(mesId)),
         restoreFloorToCue: (mesId, cuesSlice) => {
             if (mesId === null || mesId === undefined || Number.isNaN(Number(mesId))) return;
             const task = (async () => {
-                const prevSnap = findNearestSnapshot(getContext().chat || [], Number(mesId) - 1);
+                const prevSnap = resolveSnapshotUpTo(getContext().chat || [], Number(mesId) - 1);
                 const targetSnap = computeSnapshotFromCues(prevSnap, Array.isArray(cuesSlice) ? cuesSlice : []);
                 runtime.audioManager?.restoreFromSnapshot(targetSnap);
                 await Promise.all([
@@ -788,7 +933,7 @@ function initExtension() {
         rewindFloorBase: (mesId) => {
             if (mesId === null || mesId === undefined || Number.isNaN(Number(mesId))) return;
             const task = (async () => {
-                const prevSnap = findNearestSnapshot(getContext().chat || [], Number(mesId) - 1);
+                const prevSnap = resolveSnapshotUpTo(getContext().chat || [], Number(mesId) - 1);
                 runtime.audioManager?.restoreFromSnapshot(prevSnap);
                 await Promise.all([
                     runtime.stageRenderer?.restoreFromSnapshot(prevSnap, { instantBg: true, mesId: mesId > 0 ? mesId - 1 : null }),
@@ -841,6 +986,33 @@ function initExtension() {
                 skipOn: Boolean(skipOn),
             }));
         },
+        retreatToPrevFloor: (mesId) => {
+            if (mesId === null || mesId === undefined || Number.isNaN(Number(mesId))) return false;
+            const chat = getContext().chat || [];
+            let prevIdx = null;
+            let prevMesEl = null;
+            for (let i = Number(mesId) - 1; i >= 0; i--) {
+                if (chat[i]?.is_user) continue;
+                const candidate = document.querySelector(`#chat .mes[mesid="${i}"]`);
+                if (candidate?.querySelector('.mes_text iframe')) {
+                    prevIdx = i;
+                    prevMesEl = candidate;
+                    break;
+                }
+            }
+            if (!prevMesEl || prevIdx === null) return false;
+            if (getSettings().singleFloorMode || getSettings().immersiveMode) {
+                setActiveViewFloor(prevIdx, { waitFrame: true }).then(() => {
+                    scrollMessageIntoChat(prevMesEl);
+                    runtime.dialoguePlayer?.setActiveFloor(prevIdx);
+                    runtime.dialoguePlayer?.sendCommandToMessage(prevMesEl, 'jump_end');
+                });
+                return true;
+            }
+            scrollMessageIntoChat(prevMesEl);
+            runtime.dialoguePlayer?.setActiveFloor(prevIdx);
+            return Boolean(runtime.dialoguePlayer?.sendCommandToMessage(prevMesEl, 'jump_end'));
+        },
         consumeHandoff: (mesId) => {
             if (mesId === null || mesId === undefined) return null;
             const key = Number(mesId);
@@ -857,7 +1029,10 @@ function initExtension() {
         openDirectives: () => runtime.spriteWorkbench?.openWorkbench('directives'),
         applyStgePatch: (patch) => {
             const res = applyStgePatchToSettings(getSettings(), patch);
-            if (res.changed) saveSettings();
+            if (res.changed) {
+                saveSettings();
+                if (res.storyGraphUpdated) refreshStoryGraphEditor();
+            }
             return res;
         },
         runtime,
@@ -866,12 +1041,15 @@ function initExtension() {
     startProxyHotSync({
         getSettings,
         saveSettings,
+        runtime,
+        generateWithReference,
         onApplied: () => {
             const modal = document.getElementById('stge-workbench-modal');
             if (modal && !modal.classList.contains('is-hidden')) {
                 runtime.resourceEditors?.load?.(modal);
                 runtime.stageManager?.refresh?.(modal);
             }
+            refreshStoryGraphEditor();
         },
     });
     syncSingleFloorView();

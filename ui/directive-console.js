@@ -562,30 +562,46 @@ export function createDirectiveConsole({
         syncToggleUi();
     };
 
+    let _mounted = false;
+    const onDocInput = (e) => {
+        if (e.target === getTextarea()) updateAutocompleteFromTextarea();
+    };
+    const onDocKeyUp = (e) => {
+        if (e.target === getTextarea() && !['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)) {
+            updateAutocompleteFromTextarea();
+        }
+    };
+    const onDocClick = (e) => {
+        const ta = getTextarea();
+        if (e.target === ta) {
+            updateAutocompleteFromTextarea();
+        } else if (acOpen && acEl && !acEl.contains(e.target)) {
+            closeAutocomplete();
+        }
+    };
+    const destroy = () => {
+        if (!_mounted) return;
+        _mounted = false;
+        document.removeEventListener('keydown', onKeyDownCapture, true);
+        document.removeEventListener('click', onSendClickCapture, true);
+        document.removeEventListener('input', onDocInput);
+        document.removeEventListener('keyup', onDocKeyUp);
+        document.removeEventListener('click', onDocClick);
+    };
     const mount = () => {
+        if (_mounted) return;
+        _mounted = true;
         document.addEventListener('keydown', onKeyDownCapture, true);
         document.addEventListener('click', onSendClickCapture, true);
-        document.addEventListener('input', (e) => {
-            if (e.target === getTextarea()) updateAutocompleteFromTextarea();
-        });
-        document.addEventListener('keyup', (e) => {
-            if (e.target === getTextarea() && !['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)) {
-                updateAutocompleteFromTextarea();
-            }
-        });
-        document.addEventListener('click', (e) => {
-            if (e.target === getTextarea()) updateAutocompleteFromTextarea();
-        });
-        document.addEventListener('click', (e) => {
-            if (acOpen && acEl && !acEl.contains(e.target) && e.target !== getTextarea()) {
-                closeAutocomplete();
-            }
-        });
+        document.addEventListener('input', onDocInput);
+        document.addEventListener('keyup', onDocKeyUp);
+        document.addEventListener('click', onDocClick);
         mountToggleButton();
     };
 
     return {
         mount,
+        destroy,
         mountToggleButton,
         enterDebugMode,
         exitDebugMode,

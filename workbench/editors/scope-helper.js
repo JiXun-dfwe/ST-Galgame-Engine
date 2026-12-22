@@ -1,6 +1,6 @@
 import { getChatScopeInfo } from '../../core/constants.js';
 import { escapeHtml } from '../../core/utils.js';
-import { openModalDialog, closeModalDialog, bindBackdropClose } from '../../ui/floor-controls.js';
+import { openModalDialog, closeModalDialog, bindBackdropClose } from '../../ui/modal.js';
 
 const KIND_META = Object.freeze({
     bg: { title: '导入背景映射', field: 'bgMappings', unit: '项' },

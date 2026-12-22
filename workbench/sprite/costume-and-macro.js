@@ -1,6 +1,7 @@
 import { DEFAULT_SPRITE_BASE_PROMPT } from '../../core/constants.js';
 
 const KEY_COLOR_PROMPT_MAP = {
+    'transparent': '透明背景（PNG 透明底，已完整抠图无背景）',
     '#00FF00': '纯亮绿色色键背景（#00FF00）',
     '#FF00FF': '纯品红色色键背景（#FF00FF）',
     '#0000FF': '纯蓝色色键背景（#0000FF）',
@@ -11,17 +12,23 @@ const KEY_COLOR_PROMPT_MAP = {
 
 export function createCostumeAndMacro({ getSettings, saveSettings, runtime, getAllWorkbenchExpressions }) {
 function normalizeHexColor(val) {
-    const m = String(val || '').trim().match(/^#?([0-9a-fA-F]{6})$/);
-    return m ? `#${m[1].toUpperCase()}` : '#00FF00';
+    const raw = String(val || '').trim();
+    if (!raw || raw.toLowerCase() === 'transparent') return 'transparent';
+    const m = raw.match(/^#?([0-9a-fA-F]{6})$/);
+    return m ? `#${m[1].toUpperCase()}` : 'transparent';
 }
 
 function syncKeyColorUI(modal, hex, { updatePrompt = false, persist = false } = {}) {
     const color = normalizeHexColor(hex);
+    const isTransparent = color === 'transparent';
     const presetEl = modal.querySelector('#stge-wb-key-color-preset');
     const pickerEl = modal.querySelector('#stge-wb-key-color');
     const hexEl = modal.querySelector('#stge-wb-key-color-hex');
-    if (pickerEl) pickerEl.value = color.toLowerCase();
-    if (hexEl) hexEl.textContent = color;
+    if (pickerEl) {
+        if (!isTransparent) pickerEl.value = color.toLowerCase();
+        pickerEl.style.opacity = isTransparent ? '0.35' : '';
+    }
+    if (hexEl) hexEl.textContent = isTransparent ? '透明' : color;
     if (presetEl) {
         presetEl.value = KEY_COLOR_PROMPT_MAP[color] ? color : 'custom';
     }
@@ -35,10 +42,10 @@ function syncKeyColorUI(modal, hex, { updatePrompt = false, persist = false } = 
         const promptEl = modal.querySelector('#stge-wb-base-prompt');
         if (promptEl && promptEl.value) {
             const phrase = KEY_COLOR_PROMPT_MAP[color] || `纯色色键背景（${color}）`;
-            const bgPattern = /纯[^，,。；;\n]*?(?:色键)?背景[（(]#[0-9a-fA-F]{6}[)）]/;
+            const bgPattern = /(?:透明背景(?:[（(][^）)\n]*[)）])?|纯[^，,。；;\n]*?(?:色键)?背景[（(]#[0-9a-fA-F]{6}[)）])/;
             if (bgPattern.test(promptEl.value)) {
                 promptEl.value = promptEl.value.replace(bgPattern, phrase);
-            } else if (/#[0-9a-fA-F]{6}/.test(promptEl.value)) {
+            } else if (!isTransparent && /#[0-9a-fA-F]{6}/.test(promptEl.value)) {
                 promptEl.value = promptEl.value.replace(/#[0-9a-fA-F]{6}/, color);
             }
             if (persist) {

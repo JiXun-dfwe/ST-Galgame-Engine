@@ -1,7 +1,8 @@
-import { CUE_TYPE, getScopedTakeoverPrompts, renderTakeoverPromptTemplate } from '../core/constants.js';
+import { CUE_TYPE, SNAPSHOT_KEY, getScopedTakeoverPrompts, renderTakeoverPromptTemplate } from '../core/constants.js';
 import { extractGalDataBlock, parseGalDataCues } from '../core/script-parser.js';
 import { resolveScopedCustomDirectives } from '../core/directive-registry.js';
 import { stripUnselectedBranches } from '../core/prompt-injector.js';
+import { getScopedStoryGraph, isStoryGraphActive, findAutoTriggerEdge } from '../core/story-graph.js';
 
 function normChoice(str) {
     return String(str || '').trim().toLowerCase();
@@ -35,6 +36,52 @@ export function extractBranchVarCues(cues, pickedChoice) {
     return vars;
 }
 
+export function extractBranchNodeCue(cues, pickedChoice) {
+    if (!Array.isArray(cues) || !pickedChoice) return null;
+    const want = normChoice(pickedChoice);
+    const wantKey = want.split(/[:：]/)[0]?.trim() || want;
+    const wantLabel = want.includes(':') || want.includes('：')
+        ? want.replace(/^[^:：]+[:：]\s*/, '').trim()
+        : want;
+
+    // 1. Check direct @choice(... -> targetNodeId) binding first
+    for (const cue of cues) {
+        if (cue?.type !== CUE_TYPE.CHOICE || !Array.isArray(cue.options)) continue;
+        for (const opt of cue.options) {
+            if (!opt?.nodeTarget) continue;
+            const ok = normChoice(opt.key);
+            const ol = normChoice(opt.label);
+            const oraw = normChoice(opt.raw);
+            if (
+                (ok && (ok === want || ok === wantKey)) ||
+                (ol && (ol === want || ol === wantLabel)) ||
+                (oraw && oraw === want)
+            ) {
+                return { type: CUE_TYPE.NODE, nodeId: opt.nodeTarget, blocking: false };
+            }
+        }
+    }
+
+    // 2. Fallback to @node(...) inside matching @branch(...)
+    let inMatchedBranch = false;
+    for (const cue of cues) {
+        if (!cue) continue;
+        if (cue.type === CUE_TYPE.BRANCH) {
+            const k = normChoice(cue.key);
+            inMatchedBranch = Boolean(k && (k === want || k === wantKey || k === wantLabel));
+            continue;
+        }
+        if (cue.type === CUE_TYPE.ENDBRANCH) {
+            inMatchedBranch = false;
+            continue;
+        }
+        if (inMatchedBranch && cue.type === CUE_TYPE.NODE && cue.nodeId) {
+            return cue;
+        }
+    }
+    return null;
+}
+
 export function simulateVarMutations(baseVars = {}, varCues = []) {
     const out = { ...(baseVars && typeof baseVars === 'object' ? baseVars : {}) };
     const changes = [];
@@ -59,7 +106,7 @@ export function simulateVarMutations(baseVars = {}, varCues = []) {
     return { vars: out, changes };
 }
 
-export function analyzeFloorForTakeover(cues = []) {
+function analyzeFloorForTakeover(cues = []) {
     let hasChoice = false;
     let hasBranch = false;
     let hasEnding = false;
@@ -120,11 +167,14 @@ export class TakeoverPrefetcher {
         };
     }
 
-    invalidate(_reason = '') {
+    invalidate(_reason = '', { keepBadge = false } = {}) {
+        const hadJob = Boolean(this._job);
         this._token++;
         this._job = null;
         this._commitWhenReady = null;
-        this.stageRenderer?.setPrefetchBadge?.('idle');
+        if (!keepBadge && hadJob) {
+            this.stageRenderer?.setPrefetchBadge?.('idle');
+        }
     }
 
     _isLatestAiFloor(mesId, ctx) {
@@ -191,6 +241,31 @@ export class TakeoverPrefetcher {
         if (info.hasEnding) return false;
 
         const varCues = extractBranchVarCues(cues, pickedChoice || pickedLabel);
+        const nodeCue = extractBranchNodeCue(cues, pickedChoice || pickedLabel);
+        let nextStoryNodeId = nodeCue?.nodeId || null;
+        if (!nextStoryNodeId) {
+            const storyGraph = getScopedStoryGraph(settings, ctx);
+            if (isStoryGraphActive(storyGraph)) {
+                const curSnap = ctx.chat?.[Number(mesId)]?.extra?.[SNAPSHOT_KEY] || null;
+                const fromId = curSnap?.storyNodeId || storyGraph.startNodeId;
+                const turns = Number(curSnap?.storyNodeTurns) || 0;
+                const baseVars = {};
+                for (const vc of varCues) {
+                    const p = String(vc?.path || '').replace(/^(local|global):/i, '').trim();
+                    if (p && typeof window !== 'undefined' && typeof window.STGalgameEngine?.resolveVarValue === 'function') {
+                        baseVars[p] = window.STGalgameEngine.resolveVarValue(p, mesId);
+                    }
+                }
+                const sim = simulateVarMutations(baseVars, varCues);
+                const simResolve = (path) => {
+                    const clean = String(path || '').trim();
+                    if (Object.prototype.hasOwnProperty.call(sim.vars, clean)) return sim.vars[clean];
+                    return typeof window !== 'undefined' ? window.STGalgameEngine?.resolveVarValue?.(clean, mesId) : undefined;
+                };
+                const autoEdge = findAutoTriggerEdge(storyGraph, fromId, { resolveVar: simResolve, turns });
+                if (autoEdge?.to) nextStoryNodeId = autoEdge.to;
+            }
+        }
         const prompts = getScopedTakeoverPrompts(settings, ctx);
         const quietPrompt = renderTakeoverPromptTemplate(prompts.branchPrompt, {
             pickedOption: pickedLabel || pickedChoice,
@@ -205,6 +280,7 @@ export class TakeoverPrefetcher {
             anchor: anchor || info.anchor || '',
             quietPrompt,
             varCues,
+            nextStoryNodeId,
         });
         return true;
     }
@@ -276,7 +352,7 @@ export class TakeoverPrefetcher {
         return cues;
     }
 
-    async _startJob({ parentMesId, chatLen, reason, selectedChoice = '', anchor = '', quietPrompt = '', varCues = [] }) {
+    async _startJob({ parentMesId, chatLen, reason, selectedChoice = '', anchor = '', quietPrompt = '', varCues = [], nextStoryNodeId = null }) {
         const token = ++this._token;
         const job = {
             token,
@@ -303,9 +379,21 @@ export class TakeoverPrefetcher {
         }
 
         const restoreVars = this._applyTempSimulatedVars(ctx, varCues);
+        const hadPrevNodeOverride = typeof window !== 'undefined' && Boolean(window.STGalgameEngine);
+        const prevNodeOverride = hadPrevNodeOverride ? window.STGalgameEngine._prefetchStoryNodeOverride : undefined;
+        if (nextStoryNodeId && hadPrevNodeOverride) {
+            window.STGalgameEngine._prefetchStoryNodeOverride = nextStoryNodeId;
+        }
+        const restoreAll = () => {
+            restoreVars();
+            if (nextStoryNodeId && hadPrevNodeOverride) {
+                if (prevNodeOverride === undefined) delete window.STGalgameEngine._prefetchStoryNodeOverride;
+                else window.STGalgameEngine._prefetchStoryNodeOverride = prevNodeOverride;
+            }
+        };
         const eventSource = ctx.eventSource;
         const promptReadyEvt = ctx.event_types?.CHAT_COMPLETION_PROMPT_READY;
-        const onPromptReady = () => { restoreVars(); };
+        const onPromptReady = () => { restoreAll(); };
         if (eventSource && promptReadyEvt) {
             try { eventSource.once?.(promptReadyEvt, onPromptReady); } catch { /* ignore */ }
         }
@@ -318,7 +406,7 @@ export class TakeoverPrefetcher {
                 skipWIAN: false,
                 removeReasoning: true,
             });
-            restoreVars();
+            restoreAll();
             if (token !== this._token || this._job !== job) return;
 
             const text = String(raw || '').trim();
@@ -338,7 +426,7 @@ export class TakeoverPrefetcher {
                 await this._commitReadyJob(job, pending);
             }
         } catch (err) {
-            restoreVars();
+            restoreAll();
             if (token === this._token && this._job === job) {
                 job.status = 'error';
                 this.stageRenderer?.setPrefetchBadge?.('idle');
@@ -346,7 +434,7 @@ export class TakeoverPrefetcher {
             }
         } finally {
             this._quietRunning = false;
-            restoreVars();
+            restoreAll();
             if (eventSource && promptReadyEvt && typeof eventSource.removeListener === 'function') {
                 try { eventSource.removeListener(promptReadyEvt, onPromptReady); } catch { /* ignore */ }
             }

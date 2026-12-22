@@ -119,7 +119,6 @@ export function buildBranchTree({
                     preview: extractCleanPreview(msg.mes),
                     bgTag: String(snap.bg?.tag || ''),
                     bgmTag: String(snap.bgm?.tag || snap.bgm?.name || ''),
-                    vars: snap.vars && typeof snap.vars === 'object' ? { ...snap.vars } : {},
                     localVars: Object.keys(localVars).length > 0 ? { ...localVars } : {},
                     selectedChoice: String(snap.selectedChoice || ''),
                     anchor: chInfo.anchor,

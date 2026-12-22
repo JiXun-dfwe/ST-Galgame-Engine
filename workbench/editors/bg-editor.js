@@ -1,7 +1,7 @@
 import { getChatScopeInfo } from '../../core/constants.js';
 import { generateWithReference } from '../image-api-adapter.js';
 import { escapeHtml, readBlobAsDataUrl } from '../../core/utils.js';
-import { openImageLightbox } from '../../ui/floor-controls.js';
+import { openImageLightbox } from '../../ui/modal.js';
 import { getRequestHeaders } from '../../core/st-context.js';
 import { Popup } from '../../../../../popup.js';
 import { getProxyBase, resolveProxyUrl } from '../../core/proxy-config.js';
@@ -27,10 +27,14 @@ export function createBgEditor({
         bgRows: [],
         bgRefUrl: '',
         bgRefTag: '',
-        bgPreviewUrl: '',
-        bgPreviewTag: '',
         bgActivePresetSuffix: '',
         bgActivePresetDesc: '',
+        localBgFiles: [],
+        localBgSource: 'proxy',
+        localProxyFavs: [],
+        localProxyFavsLoaded: false,
+        bottomView: 'library', // 'preview' | 'library'
+        previewResults: [], // [{ id, tag, prompt, aspectRatio, dataUrl, status, savedUrl, refUrl }]
     };
     let bgAutoSaveTimer = null;
     let saveBgResourcesNow = () => {};
@@ -39,8 +43,165 @@ export function createBgEditor({
     function populateBgDatalist(modal, files) {
         const dl = modal.querySelector('#stge-wb-bg-files-list');
         if (!dl) return;
-        const esc = escapeHtml;
-        dl.innerHTML = (files || []).map(f => `<option value="/backgrounds/${encodeURIComponent(f)}">${esc(f)}</option>`).join('');
+        dl.innerHTML = (files || []).map(f => `<option value="/backgrounds/${encodeURIComponent(f)}">${escapeHtml(f)}</option>`).join('');
+        state.localBgFiles = Array.isArray(files) ? files : [];
+        renderBgLocalLibrary(modal);
+    }
+
+    function extractPicFavKey(url) {
+        const clean = String(url || '').trim().split('?')[0].split('#')[0];
+        const m = /^(?:https?:\/\/[^/]+)?(?:\/api\/plugins\/(?:stge-proxy\/picture|picture-proxy)|\/picture)\/(wallhaven|safebooru|konachan|yandere)\/favorite\/([a-zA-Z0-9_-]+)/i.exec(clean);
+        return m ? `${m[1].toLowerCase()}/${m[2]}` : '';
+    }
+
+    function getBgBoundTagsForUrl(url) {
+        const target = String(url || '').trim();
+        const targetFavKey = extractPicFavKey(target);
+        let decodedTarget = target;
+        try { decodedTarget = decodeURIComponent(target); } catch {}
+        const tags = [];
+        for (const r of (state.bgRows || [])) {
+            const u = String(r.url || '').trim();
+            if (!u) continue;
+            let decodedU = u;
+            try { decodedU = decodeURIComponent(u); } catch {}
+            const matched = u === target || decodedU === decodedTarget || (targetFavKey && extractPicFavKey(u) === targetFavKey);
+            if (matched) {
+                const t = String(r.tag || '').trim();
+                if (t) tags.push(t);
+            }
+        }
+        return tags;
+    }
+
+    async function refreshProxyBgFavorites(modal, { toast = false } = {}) {
+        const grid = modal?.querySelector('#stge-wb-bg-lib-grid');
+        if (grid && state.localBgSource === 'proxy' && !state.localProxyFavsLoaded) {
+            grid.innerHTML = '<div class="stge-empty">正在读取本地收藏图片...</div>';
+        }
+        try {
+            const res = await fetch(`${getProxyBase('picture')}/favorites`, { headers: getRequestHeaders() });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            state.localProxyFavs = Array.isArray(data?.items) ? data.items : [];
+            state.localProxyFavsLoaded = true;
+            if (state.localBgSource === 'proxy') renderBgLocalLibrary(modal);
+            if (toast) window.toastr?.info(`已刷新本地收藏（${state.localProxyFavs.length} 张）`, 'ST Galgame Engine');
+        } catch (err) {
+            state.localProxyFavsLoaded = true;
+            if (state.localBgSource === 'proxy' && grid) {
+                grid.innerHTML = `<div class="stge-empty">读取本地收藏失败：${escapeHtml(err?.message || err)}（请确认 stge-proxy 已重启）</div>`;
+            }
+            if (toast) window.toastr?.error(err?.message || '读取本地收藏失败', 'ST Galgame Engine');
+        }
+    }
+
+    function renderBgLocalLibrary(modal) {
+        const grid = modal?.querySelector('#stge-wb-bg-lib-grid');
+        if (!grid) return;
+        const src = state.localBgSource === 'proxy' ? 'proxy' : 'tavern';
+        const providerSel = modal.querySelector('#stge-wb-bg-lib-provider');
+        if (providerSel) providerSel.style.display = src === 'proxy' ? '' : 'none';
+        for (const btn of modal.querySelectorAll('[data-bg-lib-src]')) {
+            btn.classList.toggle('is-active', btn.dataset.bgLibSrc === src);
+        }
+        const q = String(modal.querySelector('#stge-wb-bg-lib-search')?.value || '').trim().toLowerCase();
+        const unboundOnly = Boolean(modal.querySelector('#stge-wb-bg-lib-unbound-only')?.checked);
+        const providerFilter = String(providerSel?.value || '').trim().toLowerCase();
+        const countEl = modal.querySelector('#stge-wb-bg-lib-count');
+
+        const items = src === 'proxy'
+            ? (Array.isArray(state.localProxyFavs) ? state.localProxyFavs : []).map((it) => {
+                const url = `${getProxyBase('picture')}/${it.provider}/favorite/${it.id}`;
+                return { src: 'proxy', provider: it.provider, id: it.id, file: `${it.provider} · ${it.filename}`, stem: `${it.provider}_${it.id}`, url, boundTags: getBgBoundTagsForUrl(url) };
+            })
+            : (Array.isArray(state.localBgFiles) ? state.localBgFiles : []).map((file) => {
+                const url = `/backgrounds/${encodeURIComponent(file)}`;
+                return { src: 'tavern', file, stem: String(file).replace(/\.[^.]+$/, ''), url, boundTags: getBgBoundTagsForUrl(url) };
+            });
+
+        const filtered = items.filter((it) => {
+            if (src === 'proxy' && providerFilter && it.provider !== providerFilter) return false;
+            if (unboundOnly && it.boundTags.length > 0) return false;
+            if (!q) return true;
+            return it.file.toLowerCase().includes(q) || it.boundTags.some((t) => t.toLowerCase().includes(q));
+        });
+        if (countEl) countEl.textContent = `(${filtered.length}/${items.length})`;
+        if (src === 'proxy' && !state.localProxyFavsLoaded) {
+            grid.innerHTML = '<div class="stge-empty">正在读取本地收藏图片...</div>';
+            return;
+        }
+        if (!filtered.length) {
+            const emptyMsg = src === 'proxy' ? 'picture-proxy 本地 favorites 目录暂无收藏图片' : '未扫描到酒馆本地背景文件';
+            grid.innerHTML = items.length ? '<div class="stge-empty">没有匹配筛选条件的背景图</div>' : `<div class="stge-empty">${emptyMsg}</div>`;
+            return;
+        }
+        grid.innerHTML = '';
+        for (const it of filtered) {
+            const isBound = it.boundTags.length > 0;
+            const card = document.createElement('div');
+            card.className = 'stge-result-card stge-lib-card';
+            const badgeText = isBound ? `已绑定：${it.boundTags.join(' / ')}` : '未绑定';
+            card.innerHTML = `
+                <button type="button" class="stge-result-del" data-op="delete" title="永久删除此酒馆背景文件">×</button>
+                <div class="stge-result-thumb">
+                    <img src="${escapeHtml(it.url)}" alt="${escapeHtml(it.file)}" class="is-zoomable" loading="lazy" title="点击放大查看" />
+                </div>
+                <div class="stge-result-meta stge-lib-meta">
+                    <span class="stge-lib-name" title="${escapeHtml(it.file)}">${escapeHtml(it.file)}</span>
+                    <span class="stge-local-bind-badge ${isBound ? 'is-bound' : 'is-unbound'}" title="${escapeHtml(badgeText)}">${escapeHtml(badgeText)}</span>
+                </div>
+                <div class="stge-result-actions stge-lib-actions" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+                    <button type="button" class="menu_button" data-op="bind" title="绑定到当前作用域的背景标签映射">${isBound ? '再绑标签' : '绑定标签'}</button>
+                    <button type="button" class="menu_button" data-op="apply" title="临时应用到当前舞台预览">应用</button>
+                </div>
+            `;
+            card.querySelector('.stge-result-thumb img')?.addEventListener('click', () => {
+                openImageLightbox(it.url, it.file);
+            });
+            card.querySelector('[data-op="bind"]')?.addEventListener('click', async () => {
+                const rawTag = Popup?.show?.input
+                    ? await Popup.show.input('绑定背景标签', `将「${it.file}」绑定到当前作用域的背景标签（逗号分隔多标签）：`, it.stem)
+                    : window.prompt(`输入「${it.file}」对应的背景标签：`, it.stem);
+                const cleanTag = String(rawTag || '').trim();
+                if (!cleanTag) return;
+                if (!state.bgRows.some((r) => r.tag === cleanTag && r.url === it.url)) {
+                    state.bgRows.push({ tag: cleanTag, url: it.url });
+                    renderBgList(modal);
+                    saveBgResourcesNow();
+                }
+                renderBgLocalLibrary(modal);
+                window.toastr?.success(`已绑定 [${cleanTag}] → ${it.file}`, 'ST Galgame Engine');
+            });
+            card.querySelector('[data-op="apply"]')?.addEventListener('click', () => {
+                onApplyCurrentBg?.(modal, it.url, it.boundTags[0] || it.stem);
+            });
+            card.querySelector('[data-op="delete"]')?.addEventListener('click', async () => {
+                const isProxy = it.src === 'proxy';
+                const label = isProxy ? '本地收藏图片' : '酒馆背景文件';
+                const ok = Popup?.show?.confirm
+                    ? await Popup.show.confirm(`删除${label}`, `确定永久删除${label}「${it.file}」${isProxy ? '及其缓存' : ''}吗？${isBound ? '\n（注意：当前作用域已有标签引用它）' : ''}`)
+                    : window.confirm(`确定永久删除${label}「${it.file}」吗？`);
+                if (!ok) return;
+                try {
+                    const res = isProxy
+                        ? await fetch(`${getProxyBase('picture')}/${it.provider}/favorite/${it.id}`, { method: 'DELETE', headers: getRequestHeaders() })
+                        : await fetch('/api/backgrounds/delete', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ bg: it.file }) });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    if (isProxy) {
+                        state.localProxyFavs = state.localProxyFavs.filter((x) => !(x.provider === it.provider && x.id === it.id));
+                        renderBgLocalLibrary(modal);
+                    } else {
+                        const files = await tavernBridge.fetchBackgroundFiles(true);
+                        populateBgDatalist(modal, files);
+                    }
+                    window.toastr?.success(`已删除${label} ${it.file}`, 'ST Galgame Engine');
+                } catch (err) {
+                    window.toastr?.error(err?.message || `删除${label}失败`, 'ST Galgame Engine');
+                }
+            });
+            grid.appendChild(card);
+        }
     }
 
     function renderBgList(modal) {
@@ -301,31 +462,225 @@ export function createBgEditor({
         }
     }
 
-    function setBgResultPreview(modal, url, tag = '') {
-        state.bgPreviewUrl = String(url || '').trim();
-        state.bgPreviewTag = String(tag || '').trim();
-        const img = modal.querySelector('#stge-wb-bg-result-preview');
-        const empty = modal.querySelector('#stge-wb-bg-result-empty');
-        const addMappingBtn = modal.querySelector('#stge-wb-bg-add-mapping');
-        const useRefBtn = modal.querySelector('#stge-wb-bg-use-result-ref');
-        const stageBtn = modal.querySelector('#stge-wb-bg-apply-stage');
-        const uploadResultBtn = modal.querySelector('#stge-wb-bg-upload-result');
-        const hasImg = Boolean(state.bgPreviewUrl);
-        if (img && empty) {
-            if (hasImg) {
-                img.src = state.bgPreviewUrl;
-                img.style.display = 'block';
-                empty.style.display = 'none';
-            } else {
-                img.removeAttribute('src');
-                img.style.display = 'none';
-                empty.style.display = 'inline';
-            }
+    function switchBgBottomView(modal, view) {
+        const next = view === 'preview' ? 'preview' : 'library';
+        state.bottomView = next;
+        if (!modal) return;
+        for (const btn of modal.querySelectorAll('[data-bg-bottom-view]')) {
+            btn.classList.toggle('is-active', btn.dataset.bgBottomView === next);
         }
-        if (addMappingBtn) addMappingBtn.disabled = !hasImg;
-        if (useRefBtn) useRefBtn.disabled = !hasImg;
-        if (stageBtn) stageBtn.disabled = !hasImg;
-        if (uploadResultBtn) uploadResultBtn.disabled = !hasImg;
+        const previewTools = modal.querySelector('#stge-wb-bg-preview-tools');
+        const libTools = modal.querySelector('#stge-wb-bg-lib-tools');
+        const previewGrid = modal.querySelector('#stge-wb-bg-preview-grid');
+        const libGrid = modal.querySelector('#stge-wb-bg-lib-grid');
+        if (previewTools) previewTools.style.display = next === 'preview' ? '' : 'none';
+        if (libTools) libTools.style.display = next === 'library' ? '' : 'none';
+        if (previewGrid) previewGrid.style.display = next === 'preview' ? '' : 'none';
+        if (libGrid) libGrid.style.display = next === 'library' ? '' : 'none';
+        if (next === 'preview') renderBgPreviewGrid(modal);
+        else renderBgLocalLibrary(modal);
+    }
+
+    function updateBgPreviewCount(modal) {
+        const el = modal?.querySelector('#stge-wb-bg-preview-count');
+        if (el) el.textContent = `(${state.previewResults.length})`;
+    }
+
+    function upsertPreviewItem(modal, item) {
+        if (!item || !item.id) return null;
+        const idx = state.previewResults.findIndex((x) => x.id === item.id);
+        let target;
+        if (idx >= 0) {
+            target = { ...state.previewResults[idx], ...item };
+            state.previewResults[idx] = target;
+        } else {
+            target = {
+                id: String(item.id),
+                tag: String(item.tag || '').trim() || `bg_${Date.now().toString(36)}`,
+                prompt: String(item.prompt || ''),
+                aspectRatio: String(item.aspectRatio || '16:9'),
+                dataUrl: item.dataUrl || '',
+                status: String(item.status || '生成中...'),
+                savedUrl: item.savedUrl || '',
+                refUrl: item.refUrl || '',
+            };
+            state.previewResults.unshift(target);
+        }
+        if (modal) {
+            updateBgPreviewCount(modal);
+            if (state.bottomView === 'preview') renderBgPreviewGrid(modal);
+        }
+        return target;
+    }
+
+    async function ensureLocalBgUrl(rawUrl, tag) {
+        const clean = String(rawUrl || '').trim();
+        if (!clean) return '';
+        if (!/^data:/i.test(clean) && !/^https?:\/\//i.test(clean)) {
+            return clean;
+        }
+        if (!tavernBridge?.uploadImageBlob) {
+            throw new Error('当前环境不支持本地文件上传');
+        }
+        const resp = await fetch(clean);
+        if (!resp.ok) throw new Error(`读取图片数据失败 (${resp.status})`);
+        const blob = await resp.blob();
+        const safeStem = String(tag || 'bg').split(/[,，]/)[0].trim().replace(/\s+/g, '_') || 'bg';
+        const uploaded = await tavernBridge.uploadImageBlob(blob, `bg_${safeStem}`);
+        if (!uploaded) throw new Error('本地保存未返回文件路径');
+        return uploaded;
+    }
+
+    function getBgApiConfig() {
+        const s = getSettings();
+        const cgCfg = s.cgImageApi || {};
+        const imgCfg = s.imageApi || {};
+        const providerKey = cgCfg.provider || imgCfg.provider || 'openai_edit';
+        const hasCgCfg = Boolean(cgCfg[providerKey === 'openai_edit' ? 'openai' : providerKey]?.apiKey || cgCfg[providerKey === 'openai_edit' ? 'openai' : providerKey]?.baseUrl);
+        return hasCgCfg ? cgCfg : imgCfg;
+    }
+
+    async function savePreviewItemToMapping(modal, item, btn = null) {
+        const imgUrl = item?.savedUrl || item?.dataUrl;
+        if (!imgUrl) return false;
+        const targetTag = String(item.tag || '').trim() || `bg_${Date.now().toString(36)}`;
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
+        try {
+            const localUrl = await ensureLocalBgUrl(imgUrl, targetTag);
+            if (!localUrl) return false;
+            const existing = state.bgRows.find(r => (r.tag || '').trim().toLowerCase() === targetTag.toLowerCase());
+            if (existing) {
+                if (existing.url && existing.url !== localUrl && isStgeUserFileUrl(existing.url)) {
+                    cleanupUnusedStgeFile(existing.url);
+                }
+                existing.url = localUrl;
+            } else {
+                state.bgRows.push({ tag: targetTag, url: localUrl });
+            }
+            item.savedUrl = localUrl;
+            item.status = '已写入映射';
+            renderBgList(modal);
+            saveBgResourcesNow();
+            renderBgPreviewGrid(modal);
+            return true;
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+        }
+    }
+
+    async function regeneratePreviewItem(modal, item) {
+        if (!item) return;
+        const refImages = (item.refUrl || state.bgRefUrl) ? [item.refUrl || state.bgRefUrl] : [];
+        item.status = '重绘中...';
+        renderBgPreviewGrid(modal);
+        try {
+            const res = await generateWithReference({
+                refImages,
+                prompt: item.prompt || item.tag,
+                aspectRatio: item.aspectRatio || '16:9',
+                imageApiConfig: getBgApiConfig(),
+            });
+            item.dataUrl = res.dataUrl;
+            item.savedUrl = '';
+            item.status = '完成';
+            window.toastr?.success(`已重绘背景 [${item.tag}]`, 'ST Galgame Engine');
+        } catch (err) {
+            item.status = `失败: ${err?.message || err}`;
+            window.toastr?.error(`重绘失败: ${err?.message || err}`, 'ST Galgame Engine');
+        }
+        renderBgPreviewGrid(modal);
+    }
+
+    function renderBgPreviewGrid(modal) {
+        if (!modal) return;
+        updateBgPreviewCount(modal);
+        const grid = modal.querySelector('#stge-wb-bg-preview-grid');
+        if (!grid) return;
+        if (!state.previewResults.length) {
+            grid.innerHTML = '<div class="stge-empty">点击「生成背景」或由 AI 通过 MCP 批量生成后将在此展示预览（不自动落盘，需手动写入映射或图库）</div>';
+            return;
+        }
+        grid.innerHTML = '';
+        for (const item of state.previewResults) {
+            const imgSrc = item.savedUrl || item.dataUrl || '';
+            const hasImg = Boolean(imgSrc);
+            const card = document.createElement('div');
+            card.className = 'stge-result-card stge-bg-preview-card';
+            card.innerHTML = `
+                <button type="button" class="stge-result-del" data-op="remove" title="从预览移除">×</button>
+                <div class="stge-result-thumb" style="aspect-ratio:16/9;">
+                    ${hasImg
+                        ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.tag)}" class="is-zoomable" loading="lazy" title="点击放大查看" style="object-fit:cover;" />`
+                        : `<span class="stge-empty" style="font-size:12px;">${escapeHtml(item.status || '生成中...')}</span>`}
+                </div>
+                <div class="stge-result-meta" style="display:flex;flex-direction:column;gap:4px;">
+                    <input type="text" class="text_pole stge-bg-preview-tag-input" value="${escapeHtml(item.tag)}" placeholder="背景标签（逗号分隔多别名）" style="font-size:12px;padding:3px 6px;" />
+                    <span class="stge-hint" style="margin:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(item.prompt || '')}">${escapeHtml(item.status || '')}${item.prompt ? ` · ${escapeHtml(item.prompt.slice(0, 32))}` : ''}</span>
+                </div>
+                <div class="stge-result-actions" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;">
+                    <button type="button" class="menu_button" data-op="save" ${hasImg ? '' : 'disabled'} title="保存到本地并写入当前作用域映射">写入映射</button>
+                    <button type="button" class="menu_button" data-op="upload" ${hasImg ? '' : 'disabled'} title="上传到酒馆背景库并绑定映射">存酒馆库</button>
+                    <button type="button" class="menu_button" data-op="regen" title="使用当前提示词与参考图重新生成">重绘</button>
+                    <button type="button" class="menu_button" data-op="ref" ${hasImg ? '' : 'disabled'} title="设为上方图生图参考图">设为参考</button>
+                    <button type="button" class="menu_button" data-op="stage" ${hasImg ? '' : 'disabled'} title="临时应用到舞台背景试看">试看</button>
+                </div>
+            `;
+            card.querySelector('.stge-bg-preview-tag-input')?.addEventListener('input', (e) => {
+                item.tag = e.target.value;
+            });
+            card.querySelector('.stge-result-thumb img')?.addEventListener('click', () => {
+                if (imgSrc) openImageLightbox(imgSrc, item.tag || '背景预览');
+            });
+            card.querySelector('[data-op="remove"]')?.addEventListener('click', () => {
+                state.previewResults = state.previewResults.filter((x) => x.id !== item.id);
+                renderBgPreviewGrid(modal);
+            });
+            card.querySelector('[data-op="save"]')?.addEventListener('click', async (e) => {
+                try {
+                    const ok = await savePreviewItemToMapping(modal, item, e.currentTarget);
+                    if (ok) window.toastr?.success(`已写入映射 [${item.tag}]`, 'ST Galgame Engine');
+                } catch (err) {
+                    window.toastr?.error(`写入映射失败: ${err?.message || err}`, 'ST Galgame Engine');
+                }
+            });
+            card.querySelector('[data-op="upload"]')?.addEventListener('click', (e) => {
+                if (!imgSrc) return;
+                const targetTag = String(item.tag || '').trim() || 'bg';
+                uploadBgItemToLibrary(modal, {
+                    url: imgSrc,
+                    tag: targetTag.split(/[,，]/)[0].trim() || 'bg',
+                    btn: e.currentTarget,
+                    onDone: (res) => {
+                        if (res?.url) {
+                            const existing = state.bgRows.find(r => (r.tag || '').trim().toLowerCase() === targetTag.toLowerCase());
+                            if (existing) existing.url = res.url;
+                            else state.bgRows.push({ tag: targetTag, url: res.url });
+                            item.savedUrl = res.url;
+                            item.status = '已存酒馆库';
+                            renderBgList(modal);
+                            saveBgResourcesNow();
+                            renderBgPreviewGrid(modal);
+                        }
+                    },
+                });
+            });
+            card.querySelector('[data-op="regen"]')?.addEventListener('click', () => regeneratePreviewItem(modal, item));
+            card.querySelector('[data-op="ref"]')?.addEventListener('click', () => {
+                if (!imgSrc) return;
+                setBgRefImage(modal, imgSrc, item.tag || '');
+                window.toastr?.info('已设为图生图参考图', 'ST Galgame Engine');
+            });
+            card.querySelector('[data-op="stage"]')?.addEventListener('click', () => {
+                if (!imgSrc) return;
+                const cssUrl = `url("${imgSrc.replace(/"/g, '\\"')}")`;
+                document.querySelectorAll('.stge-bg-buffer.is-active').forEach((el) => { el.style.backgroundImage = cssUrl; });
+                const bg1 = document.getElementById('bg1');
+                if (bg1) bg1.style.backgroundImage = cssUrl;
+                window.toastr?.info('已临时应用到当前背景', 'ST Galgame Engine');
+            });
+            grid.appendChild(card);
+        }
     }
 
     function setBgRefImage(modal, url) {
@@ -560,99 +915,80 @@ export function createBgEditor({
             });
         }
 
-        modal.querySelector('#stge-wb-bg-result-preview')?.addEventListener('click', () => {
-            if (state.bgPreviewUrl) openImageLightbox(state.bgPreviewUrl, state.bgPreviewTag || '背景预览');
-        });
-        async function ensureLocalBgUrl(rawUrl, tag) {
-            const clean = String(rawUrl || '').trim();
-            if (!clean) return '';
-            if (!/^data:/i.test(clean) && !/^https?:\/\//i.test(clean)) {
-                return clean;
-            }
-            if (!tavernBridge?.uploadImageBlob) {
-                throw new Error('当前环境不支持本地文件上传');
-            }
-            const resp = await fetch(clean);
-            if (!resp.ok) throw new Error(`读取图片数据失败 (${resp.status})`);
-            const blob = await resp.blob();
-            const uploaded = await tavernBridge.uploadImageBlob(blob, `bg_${tag || 'bg'}`);
-            if (!uploaded) throw new Error('本地保存未返回文件路径');
-            return uploaded;
+        for (const btn of modal.querySelectorAll('[data-bg-bottom-view]')) {
+            btn.addEventListener('click', () => {
+                switchBgBottomView(modal, btn.dataset.bgBottomView);
+            });
         }
-
-        modal.querySelector('#stge-wb-bg-add-mapping')?.addEventListener('click', async (e) => {
-            if (!state.bgPreviewUrl) return;
-            const btn = e.currentTarget;
-            const tagEl = modal.querySelector('#stge-wb-bg-gen-tag');
-            const rawTag = tagEl?.value.trim() || state.bgPreviewTag || `bg_${Date.now().toString(36)}`;
-            const targetTag = rawTag.replace(/\s+/g, '_');
-            const origHtml = btn ? btn.innerHTML : '';
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        modal.querySelector('#stge-wb-bg-preview-clear')?.addEventListener('click', () => {
+            state.previewResults = [];
+            renderBgPreviewGrid(modal);
+        });
+        modal.querySelector('#stge-wb-bg-preview-save-all')?.addEventListener('click', async (e) => {
+            const ready = state.previewResults.filter((x) => x.dataUrl && !x.savedUrl);
+            if (!ready.length) {
+                window.toastr?.info('没有待写入映射的已完成预览图', 'ST Galgame Engine');
+                return;
             }
+            const btn = e.currentTarget;
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 写入中...';
+            let okCount = 0;
             try {
-                const localUrl = await ensureLocalBgUrl(state.bgPreviewUrl, targetTag);
-                if (!localUrl) return;
-                const existing = state.bgRows.find(r => (r.tag || '').trim().toLowerCase() === targetTag.toLowerCase());
-                if (existing) {
-                    if (existing.url && existing.url !== localUrl && isStgeUserFileUrl(existing.url)) {
-                        cleanupUnusedStgeFile(existing.url);
+                for (const item of ready) {
+                    try {
+                        if (await savePreviewItemToMapping(modal, item)) okCount++;
+                    } catch (err) {
+                        console.warn('[STGE] Batch save bg mapping failed:', item.tag, err);
                     }
-                    existing.url = localUrl;
-                } else {
-                    state.bgRows.push({ tag: targetTag, url: localUrl });
                 }
-                setBgResultPreview(modal, localUrl, targetTag);
+                window.toastr?.success(`已写入 ${okCount}/${ready.length} 张背景到当前作用域映射`, 'ST Galgame Engine');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        });
+        modal.querySelector('#stge-wb-bg-preview-upload-all')?.addEventListener('click', async (e) => {
+            const ready = state.previewResults.filter((x) => x.dataUrl && x.status !== '已存酒馆库');
+            if (!ready.length) {
+                window.toastr?.info('没有待上传酒馆图库的已完成预览图', 'ST Galgame Engine');
+                return;
+            }
+            const btn = e.currentTarget;
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 上传中...';
+            let okCount = 0;
+            try {
+                for (const item of ready) {
+                    const targetTag = String(item.tag || '').trim() || 'bg';
+                    await new Promise((resolve) => {
+                        uploadBgItemToLibrary(modal, {
+                            url: item.savedUrl || item.dataUrl,
+                            tag: targetTag.split(/[,，]/)[0].trim() || 'bg',
+                            onDone: (res) => {
+                                if (res?.url) {
+                                    const existing = state.bgRows.find(r => (r.tag || '').trim().toLowerCase() === targetTag.toLowerCase());
+                                    if (existing) existing.url = res.url;
+                                    else state.bgRows.push({ tag: targetTag, url: res.url });
+                                    item.savedUrl = res.url;
+                                    item.status = '已存酒馆库';
+                                    okCount++;
+                                }
+                                resolve();
+                            },
+                        }).catch(() => resolve());
+                    });
+                }
                 renderBgList(modal);
                 saveBgResourcesNow();
-                window.toastr?.success(`已保存到本地并添加到标签映射 [${targetTag}]`, 'ST Galgame Engine');
-            } catch (err) {
-                console.error('[ST-Galgame-Engine] Add background mapping failed:', err);
-                window.toastr?.error(`添加到标签映射失败: ${err.message}`, 'ST Galgame Engine');
+                renderBgPreviewGrid(modal);
+                window.toastr?.success(`已上传并绑定 ${okCount}/${ready.length} 张背景到酒馆图库`, 'ST Galgame Engine');
             } finally {
-                if (btn) {
-                    btn.disabled = !state.bgPreviewUrl;
-                    btn.innerHTML = origHtml;
-                }
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
             }
-        });
-        modal.querySelector('#stge-wb-bg-use-result-ref')?.addEventListener('click', () => {
-            if (!state.bgPreviewUrl) return;
-            setBgRefImage(modal, state.bgPreviewUrl, state.bgPreviewTag || '');
-            const tagEl = modal.querySelector('#stge-wb-bg-gen-tag');
-            if (tagEl && !tagEl.value.trim() && state.bgPreviewTag) tagEl.value = state.bgPreviewTag;
-            window.toastr?.info('已设为图生图参考图', 'ST Galgame Engine');
-        });
-        modal.querySelector('#stge-wb-bg-upload-result')?.addEventListener('click', (e) => {
-            if (!state.bgPreviewUrl) return;
-            const tagEl = modal.querySelector('#stge-wb-bg-gen-tag');
-            const targetTag = state.bgPreviewTag || tagEl?.value.trim() || 'bg';
-            uploadBgItemToLibrary(modal, {
-                url: state.bgPreviewUrl,
-                tag: targetTag,
-                btn: e.currentTarget,
-                onDone: (res) => {
-                    if (res?.url) {
-                        const row = state.bgRows.find(r => (r.tag || '').trim().toLowerCase() === targetTag.toLowerCase());
-                        if (row) {
-                            row.url = res.url;
-                            renderBgList(modal);
-                        }
-                        setBgResultPreview(modal, res.url, targetTag);
-                    }
-                },
-            });
-        });
-        modal.querySelector('#stge-wb-bg-apply-stage')?.addEventListener('click', () => {
-            if (!state.bgPreviewUrl) return;
-            const cssUrl = `url("${state.bgPreviewUrl.replace(/"/g, '\\"')}")`;
-            document.querySelectorAll('.stge-bg-buffer.is-active').forEach((el) => {
-                el.style.backgroundImage = cssUrl;
-            });
-            const bg1 = document.getElementById('bg1');
-            if (bg1) bg1.style.backgroundImage = cssUrl;
-            window.toastr?.info('已临时应用到当前背景', 'ST Galgame Engine');
         });
 
         modal.querySelector('#stge-wb-bg-add-style-preset')?.addEventListener('click', async () => {
@@ -684,17 +1020,6 @@ export function createBgEditor({
             renderBgStylePresets(modal);
             window.toastr?.success(`已保存画风预设: ${typedName}`, 'ST Galgame Engine');
         });
-
-        const aspectSel = modal.querySelector('#stge-wb-bg-gen-aspect');
-        const resultBox = modal.querySelector('#stge-wb-bg-result-box');
-        if (aspectSel && resultBox) {
-            const syncResultAspect = () => {
-                const [w, h] = String(aspectSel.value || '16:9').split(':');
-                if (w && h) resultBox.style.aspectRatio = `${w} / ${h}`;
-            };
-            syncResultAspect();
-            aspectSel.addEventListener('change', syncResultAspect);
-        }
 
         const quickPresetsBar = modal.querySelector('#stge-wb-bg-quick-presets');
         const addQuickPresetBtn = modal.querySelector('#stge-wb-bg-add-quick-preset');
@@ -872,16 +1197,22 @@ export function createBgEditor({
                 window.toastr?.warning('请填写画面描述、选择画风/常用预设，或提供参考图', 'ST Galgame Engine');
                 return;
             }
-            const finalTag = (rawTag || `bg_${Date.now().toString(36)}`).replace(/\s+/g, '_');
+            const finalTag = rawTag || `bg_${Date.now().toString(36)}`;
             const aspectRatio = aspectEl?.value || '16:9';
-            const s = getSettings();
-            const cgCfg = s.cgImageApi || {};
-            const imgCfg = s.imageApi || {};
-            const providerKey = cgCfg.provider || imgCfg.provider || 'openai_edit';
-            const hasCgCfg = Boolean(cgCfg[providerKey === 'openai_edit' ? 'openai' : providerKey]?.apiKey || cgCfg[providerKey === 'openai_edit' ? 'openai' : providerKey]?.baseUrl);
-            const apiCfg = hasCgCfg ? cgCfg : imgCfg;
-
+            const apiCfg = getBgApiConfig();
             const prompt = customPrompt || (rawTag ? finalTag.replace(/_/g, ' ') : '');
+
+            const itemId = `bg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            const previewItem = upsertPreviewItem(modal, {
+                id: itemId,
+                tag: finalTag,
+                prompt,
+                aspectRatio,
+                dataUrl: '',
+                status: '生成中...',
+                refUrl: state.bgRefUrl || '',
+            });
+            switchBgBottomView(modal, 'preview');
 
             const origHtml = genBtn ? genBtn.innerHTML : '';
             if (genBtn) {
@@ -896,9 +1227,13 @@ export function createBgEditor({
                     aspectRatio,
                     imageApiConfig: apiCfg,
                 });
-                setBgResultPreview(modal, res.dataUrl, finalTag);
-                window.toastr?.success(`已生成背景 [${finalTag}]，请在预览区点击「+」添加到标签映射`, 'ST Galgame Engine');
+                previewItem.dataUrl = res.dataUrl;
+                previewItem.status = '完成';
+                renderBgPreviewGrid(modal);
+                window.toastr?.success(`已生成背景 [${finalTag}]，请在下方「生成预览」区手动写入映射或图库`, 'ST Galgame Engine');
             } catch (err) {
+                previewItem.status = `失败: ${err.message}`;
+                renderBgPreviewGrid(modal);
                 console.error('[ST-Galgame-Engine] Background generation failed:', err);
                 window.toastr?.error(`背景生成失败: ${err.message}`, 'ST Galgame Engine');
             } finally {
@@ -910,6 +1245,31 @@ export function createBgEditor({
         }
 
         modal.querySelector('#stge-wb-gen-bg')?.addEventListener('click', () => runBgGeneration());
+
+        for (const btn of modal.querySelectorAll('[data-bg-lib-src]')) {
+            btn.addEventListener('click', () => {
+                const nextSrc = btn.dataset.bgLibSrc === 'proxy' ? 'proxy' : 'tavern';
+                if (state.localBgSource === nextSrc) return;
+                state.localBgSource = nextSrc;
+                renderBgLocalLibrary(modal);
+                if (nextSrc === 'proxy' && !state.localProxyFavsLoaded) {
+                    refreshProxyBgFavorites(modal, { toast: false });
+                }
+            });
+        }
+        modal.querySelector('#stge-wb-bg-lib-provider')?.addEventListener('change', () => renderBgLocalLibrary(modal));
+        modal.querySelector('#stge-wb-bg-lib-search')?.addEventListener('input', () => renderBgLocalLibrary(modal));
+        modal.querySelector('#stge-wb-bg-lib-unbound-only')?.addEventListener('change', () => renderBgLocalLibrary(modal));
+        modal.querySelector('#stge-wb-bg-lib-refresh')?.addEventListener('click', async () => {
+            if (state.localBgSource === 'proxy') {
+                await refreshProxyBgFavorites(modal, { toast: true });
+                return;
+            }
+            const files = await tavernBridge.fetchBackgroundFiles(true);
+            populateBgDatalist(modal, files);
+            window.toastr?.info(`已刷新酒馆图库（${files.length} 张）`, 'ST Galgame Engine');
+        });
+        modal.querySelector('#stge-wb-bg-list')?.addEventListener('change', () => renderBgLocalLibrary(modal));
 
         modal.querySelector('#stge-wb-scan-bg').addEventListener('click', async () => {
             const files = await tavernBridge.fetchBackgroundFiles(true);
@@ -1050,6 +1410,12 @@ export function createBgEditor({
             : (s.scopedConfigs?.[state.bgScopeKey]?.bgMappings || s.bgMappings || {});
         state.bgRows = Object.entries(bgSource).map(([tag, url]) => ({ tag, url }));
         renderBgList(modal);
+        updateBgPreviewCount(modal);
+        if (state.bottomView === 'preview') renderBgPreviewGrid(modal);
+        else renderBgLocalLibrary(modal);
+        if (state.localBgSource === 'proxy' && !state.localProxyFavsLoaded) {
+            refreshProxyBgFavorites(modal, { toast: false });
+        }
     }
 
     function addBgMapping(modal, tag, url) {
@@ -1094,8 +1460,14 @@ export function createBgEditor({
         loadScope,
         flushAutoSave,
         populateDatalist: populateBgDatalist,
+        renderLocalLibrary: renderBgLocalLibrary,
         renderStylePresets: renderBgStylePresets,
         setBgRefImage,
+        getBgRefUrl: () => state.bgRefUrl || '',
+        getBgRows: () => state.bgRows || [],
+        upsertPreviewItem,
+        switchBottomView: switchBgBottomView,
+        renderPreviewGrid: renderBgPreviewGrid,
         addBgMapping,
         getCurrentScope: () => state.bgScopeKey || 'global',
     };

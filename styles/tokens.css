@@ -1,0 +1,34 @@
+/* === ST Galgame Engine: Centralized Z-Index Tokens === */
+:root {
+    --stge-z-fx-vignette: 24;
+    --stge-z-fx-cinema: 25;
+    --stge-z-fx-eyelid: 26;
+    --stge-z-immersive-input: 35;
+    --stge-z-return-latest: 45;
+    --stge-z-portrait: 50;
+    --stge-z-title: 54;
+    --stge-z-caption: 55;
+    --stge-z-choice: 60;
+    --stge-z-toast: 65;
+    --stge-z-weather: 8800;
+    --stge-z-filter-vignette: 8810;
+    --stge-z-cutscene: 8950;
+    --stge-z-hud-badge: 9000;
+    --stge-z-banner: 9020;
+    --stge-z-flash: 9500;
+    --stge-z-branch-tree: 9800;
+    --stge-z-ending: 9850;
+    --stge-z-autocomplete: 10001;
+    --stge-z-ai-job-banner: 10050;
+    --stge-z-workbench: 30050;
+    --stge-z-immersive-bar: 30055;
+    --stge-z-sub-modal: 30058;
+    --stge-z-pure-restore: 30060;
+    --stge-z-meta-whisper: 99990;
+    --stge-z-meta-alert: 99999;
+    --stge-z-pic-drawer: 100005;
+    --stge-z-pic-fab: 100006;
+    --stge-z-lightbox: 999900;
+    --stge-z-st-toast: 999999;
+    --stge-z-top-picker: 1000010;
+}

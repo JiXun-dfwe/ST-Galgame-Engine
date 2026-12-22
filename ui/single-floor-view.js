@@ -72,6 +72,7 @@ export function createSingleFloorView({ getContext, getSettings, restoreFloorSna
         updateReturnLatestButton(
             latestIdx !== null && effectiveIdx !== null && !Number.isNaN(effectiveIdx) && effectiveIdx !== latestIdx
         );
+        window.STGalgameEngine?.syncFloorEndBar?.();
     };
 
     const setActiveViewFloor = async (mesId = null, { waitFrame = true } = {}) => {

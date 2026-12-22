@@ -1,10 +1,15 @@
+import { getRequestHeaders } from '../core/st-context.js';
 import { buildBranchTree, computeTreeLayout } from '../core/branch-tree.js';
 import { escapeHtml, scrollMessageIntoChat } from '../core/utils.js';
+import { initStoryGraphEditor, mountStoryGraphEditor, refreshStoryGraphEditor } from './story-graph-editor.js';
+
+export { refreshStoryGraphEditor };
 
 let _deps = null;
 let _modalEl = null;
 let _state = {
     open: false,
+    activeTab: 'branch', // 'branch' | 'story'
     mode: 'story', // story | full
     direction: 'horizontal', // horizontal | vertical
     search: '',
@@ -26,6 +31,7 @@ let _state = {
 
 export function initBranchTreeModal(deps) {
     _deps = deps;
+    initStoryGraphEditor(deps);
 }
 
 export function isBranchTreeModalOpen() {
@@ -34,9 +40,7 @@ export function isBranchTreeModalOpen() {
 
 async function fetchAllScopeChats(ctx) {
     const isGroup = Boolean(ctx?.groupId);
-    const headers = typeof ctx?.getRequestHeaders === 'function'
-        ? ctx.getRequestHeaders()
-        : { 'Content-Type': 'application/json' };
+    const headers = getRequestHeaders();
     const liveChat = Array.isArray(ctx?.chat) ? ctx.chat : [];
     const liveMeta = ctx?.chatMetadata || {};
 
@@ -238,9 +242,7 @@ async function deleteTargetChat(ctx, chatName) {
         window.toastr?.warning('当前正在查看该存档，请先切换到其他存档后再删除', 'ST Galgame Engine');
         return false;
     }
-    const headers = typeof ctx?.getRequestHeaders === 'function'
-        ? ctx.getRequestHeaders()
-        : { 'Content-Type': 'application/json' };
+    const headers = getRequestHeaders();
     try {
         if (ctx?.groupId) {
             const resp = await fetch('/api/chats/group/delete', {
@@ -282,27 +284,32 @@ function ensureModalDom() {
     el.id = 'stge-branch-tree-overlay';
     el.className = 'stge-bt-overlay';
     el.innerHTML = `
-        <div class="stge-bt-modal" role="dialog" aria-modal="true" aria-label="剧情分支树">
+        <div class="stge-bt-modal" role="dialog" aria-modal="true" aria-label="剧情分支树与剧情节点图">
             <div class="stge-bt-header">
                 <div class="stge-bt-title">
                     <i class="fa-solid fa-diagram-project"></i>
-                    <span>剧情分支树</span>
+                    <div class="stge-bt-seg stge-bt-main-tabs" role="tablist" aria-label="剧情视图切换">
+                        <button type="button" class="menu_button stge-bt-seg-btn is-active" data-bt-tab="branch" title="查看与回溯所有分支存档">剧情分支树</button>
+                        <button type="button" class="menu_button stge-bt-seg-btn" data-bt-tab="story" title="可视化编排剧情节点与多模块提示词注入">剧情节点图</button>
+                    </div>
                     <span class="stge-bt-stats" id="stge-bt-stats"></span>
                 </div>
                 <div class="stge-bt-controls">
-                    <div class="stge-bt-seg" role="group" aria-label="视图模式">
-                        <button type="button" class="menu_button stge-bt-seg-btn is-active" data-bt-mode="story" title="折叠普通对话，仅突出关键节点与分支">剧情图</button>
-                        <button type="button" class="menu_button stge-bt-seg-btn" data-bt-mode="full" title="展开所有楼层节点">全楼层</button>
+                    <div class="stge-bt-branch-controls" id="stge-bt-branch-controls">
+                        <div class="stge-bt-seg" role="group" aria-label="视图模式">
+                            <button type="button" class="menu_button stge-bt-seg-btn is-active" data-bt-mode="story" title="折叠普通对话，仅突出关键节点与分支">剧情图</button>
+                            <button type="button" class="menu_button stge-bt-seg-btn" data-bt-mode="full" title="展开所有楼层节点">全楼层</button>
+                        </div>
+                        <button type="button" class="menu_button stge-bt-btn" id="stge-bt-dir-btn" title="切换横向/纵向布局"><i class="fa-solid fa-arrows-left-right"></i> 横向</button>
+                        <button type="button" class="menu_button stge-bt-btn" id="stge-bt-saves-btn" title="管理当前角色的所有分支存档"><i class="fa-solid fa-folder-tree"></i> 存档管理</button>
+                        <input type="text" id="stge-bt-search" class="text_pole stge-bt-search" placeholder="筛选锚点/台词/分支…" />
+                        <button type="button" class="menu_button stge-bt-btn" id="stge-bt-center-btn" title="定位到当前楼层"><i class="fa-solid fa-crosshairs"></i> 定位</button>
+                        <button type="button" class="menu_button stge-bt-btn" id="stge-bt-refresh-btn" title="重新扫描所有分支"><i class="fa-solid fa-rotate"></i></button>
                     </div>
-                    <button type="button" class="menu_button stge-bt-btn" id="stge-bt-dir-btn" title="切换横向/纵向布局"><i class="fa-solid fa-arrows-left-right"></i> 横向</button>
-                    <button type="button" class="menu_button stge-bt-btn" id="stge-bt-saves-btn" title="管理当前角色的所有分支存档"><i class="fa-solid fa-folder-tree"></i> 存档管理</button>
-                    <input type="text" id="stge-bt-search" class="text_pole stge-bt-search" placeholder="筛选锚点/台词/分支…" />
-                    <button type="button" class="menu_button stge-bt-btn" id="stge-bt-center-btn" title="定位到当前楼层"><i class="fa-solid fa-crosshairs"></i> 定位</button>
-                    <button type="button" class="menu_button stge-bt-btn" id="stge-bt-refresh-btn" title="重新扫描所有分支"><i class="fa-solid fa-rotate"></i></button>
                     <button type="button" class="menu_button stge-bt-btn stge-bt-close" id="stge-bt-close-btn" title="关闭"><i class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
-            <div class="stge-bt-body">
+            <div class="stge-bt-body" id="stge-bt-body">
                 <div class="stge-bt-viewport" id="stge-bt-viewport">
                     <div class="stge-bt-stage" id="stge-bt-stage">
                         <svg class="stge-bt-svg" id="stge-bt-svg"></svg>
@@ -320,6 +327,7 @@ function ensureModalDom() {
                 <aside class="stge-bt-detail" id="stge-bt-detail" hidden></aside>
                 <aside class="stge-bt-detail stge-bt-saves" id="stge-bt-saves" hidden></aside>
             </div>
+            <div class="stge-bt-body stge-sg-body" id="stge-sg-body" hidden></div>
         </div>
     `;
     document.body.appendChild(el);
@@ -353,6 +361,13 @@ function bindModalEvents(el) {
     el.querySelector('#stge-bt-close-btn')?.addEventListener('click', closeBranchTreeModal);
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && isBranchTreeModalOpen()) closeBranchTreeModal();
+    });
+
+    el.querySelectorAll('[data-bt-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const nextTab = btn.dataset.btTab === 'story' ? 'story' : 'branch';
+            switchModalTab(nextTab);
+        });
     });
 
     el.querySelectorAll('[data-bt-mode]').forEach(btn => {
@@ -456,7 +471,6 @@ function nodeMatchesSearch(node, q) {
         node.edgeLabel,
         node.optionLabel,
         ...(node.chatNames || []),
-        ...Object.keys(node.vars || {}),
     ].join(' ').toLowerCase();
     return hay.includes(q);
 }
@@ -526,7 +540,6 @@ function renderTreeCanvas() {
         else if (n.kind === 'choice') { icon = 'fa-solid fa-code-branch'; }
         else if (n.isCurrent) { icon = 'fa-solid fa-location-dot'; }
 
-        const varDot = Object.keys(n.vars || {}).length > 0 ? '<span class="stge-bt-dot" title="含变量快照"></span>' : '';
         const hasRealChild = Array.isArray(n.children) && n.children.some(ch => ch && ch.kind !== 'unexplored');
         const mergedCount = (n.kind !== 'root' && n.kind !== 'unexplored' && !hasRealChild && Array.isArray(n.chatNames) && n.chatNames.length > 1) ? n.chatNames.length : 0;
         const mergeBadge = mergedCount > 0 ? `<span class="stge-bt-merge-badge" title="包含 ${mergedCount} 个存档">×${mergedCount}</span>` : '';
@@ -534,7 +547,6 @@ function renderTreeCanvas() {
         return `<div class="${cls}" data-node-id="${escapeHtml(n.id)}" style="left:${Math.round(n.x)}px;top:${Math.round(n.y)}px;width:${n.width}px;height:${n.height}px;">
             ${leadHtml}
             <span class="stge-bt-node-label">${escapeHtml(label)}</span>
-            ${varDot}
             ${mergeBadge}
         </div>`;
     }).join('');
@@ -588,8 +600,7 @@ function renderTreeCanvas() {
             const originStr = n.originChoice
                 ? `来自 ${n.originChoice.anchor ? '⚓ ' + n.originChoice.anchor : '#' + n.originChoice.fromMesId} → 「${n.originChoice.option}」`
                 : '';
-            const varStr = Object.entries(n.vars || {}).slice(0, 3).map(([k, v]) => `${k}=${v}`).join(', ');
-            tipEl.innerHTML = `${meta ? `<div class="stge-bt-tip-meta">${escapeHtml(meta)}</div>` : ''}${originStr ? `<div class="stge-bt-tip-origin">${escapeHtml(originStr)}</div>` : ''}<div class="stge-bt-tip-text">${escapeHtml(n.preview || '')}</div>${varStr ? `<div class="stge-bt-tip-vars">${escapeHtml(varStr)}</div>` : ''}`;
+            tipEl.innerHTML = `${meta ? `<div class="stge-bt-tip-meta">${escapeHtml(meta)}</div>` : ''}${originStr ? `<div class="stge-bt-tip-origin">${escapeHtml(originStr)}</div>` : ''}<div class="stge-bt-tip-text">${escapeHtml(n.preview || '')}</div>`;
             tipEl.hidden = false;
             const vpRect = _modalEl.querySelector('#stge-bt-viewport').getBoundingClientRect();
             const cardRect = card.getBoundingClientRect();
@@ -630,11 +641,6 @@ function renderDetailPanel() {
         return;
     }
     panel.hidden = false;
-
-    const varEntries = Object.entries(node.vars || {});
-    const varsHtml = varEntries.length > 0
-        ? `<div class="stge-bt-d-section"><div class="stge-bt-d-label">楼层变量快照</div><div class="stge-bt-d-pills">${varEntries.map(([k, v]) => `<span class="stge-bt-pill is-var">${escapeHtml(k)} = ${escapeHtml(String(v))}</span>`).join('')}</div></div>`
-        : '';
 
     const originHtml = node.originChoice
         ? `<div class="stge-bt-d-section"><div class="stge-bt-d-label">来源选择</div><div class="stge-bt-origin">来自 <strong>${escapeHtml(node.originChoice.anchor ? `⚓ ${node.originChoice.anchor}` : `楼层 #${node.originChoice.fromMesId}`)}</strong> → 选项「${escapeHtml(node.originChoice.option)}」</div></div>`
@@ -707,7 +713,6 @@ function renderDetailPanel() {
         ${metaRowHtml}
         ${originHtml}
         <div class="stge-bt-d-text">${escapeHtml(node.preview)}</div>
-        ${varsHtml}
         <div class="stge-bt-d-actions">${actionsHtml}</div>
     `;
 
@@ -933,15 +938,46 @@ async function loadAndRenderTree(overrideMesId = null) {
     }
 }
 
+function switchModalTab(tab) {
+    if (!_modalEl) return;
+    _state.activeTab = tab === 'story' ? 'story' : 'branch';
+    _modalEl.querySelectorAll('[data-bt-tab]').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.btTab === _state.activeTab);
+    });
+    const branchCtrls = _modalEl.querySelector('#stge-bt-branch-controls');
+    const branchBody = _modalEl.querySelector('#stge-bt-body');
+    const storyBody = _modalEl.querySelector('#stge-sg-body');
+    if (branchCtrls) branchCtrls.hidden = _state.activeTab !== 'branch';
+    if (branchBody) branchBody.hidden = _state.activeTab !== 'branch';
+    if (storyBody) storyBody.hidden = _state.activeTab !== 'story';
+
+    if (_state.activeTab === 'story' && storyBody) {
+        mountStoryGraphEditor(storyBody, { autoCenter: true });
+    } else if (_state.layout) {
+        const statsEl = _modalEl.querySelector('#stge-bt-stats');
+        if (statsEl) {
+            const total = _state.layout.nodes.filter(n => n.kind !== 'root').length;
+            const unexp = _state.layout.nodes.filter(n => n.kind === 'unexplored').length;
+            statsEl.textContent = `${_state.chats.length} 条分支 · ${total} 个节点${unexp > 0 ? ` · ${unexp} 未探索` : ''}`;
+        }
+    }
+}
+
 export async function openBranchTreeModal(options = {}) {
     const el = ensureModalDom();
     _state.open = true;
     el.classList.add('is-open');
     const mesId = (options && typeof options === 'object') ? options.mesId : null;
-    await loadAndRenderTree(mesId);
+    const targetTab = (options && typeof options === 'object' && options.tab === 'story') ? 'story' : _state.activeTab;
+    if (targetTab === 'story') {
+        switchModalTab('story');
+    } else {
+        switchModalTab('branch');
+        await loadAndRenderTree(mesId);
+    }
 }
 
-export function closeBranchTreeModal() {
+function closeBranchTreeModal() {
     _state.open = false;
     _modalEl?.classList.remove('is-open');
 }

@@ -2,7 +2,7 @@ import { WORKBENCH_CORE_EXPRESSIONS } from '../../core/constants.js';
 import { escapeHtml } from '../../core/utils.js';
 import { generateWithReference } from '../image-api-adapter.js';
 import { removeBackground } from '../bg-remover.js';
-import { openImageLightbox } from '../../ui/floor-controls.js';
+import { openImageLightbox } from '../../ui/modal.js';
 import { Popup } from '../../../../../popup.js';
 
 export function createExprAndResults({
@@ -72,18 +72,15 @@ function renderWorkbenchExprChecklist(modal, preserveChecked = true, forceCheckI
     if (forceCheckIds.length > 0 || renameMap) {
         s.selectedWorkbenchExpressions = [...prevChecked];
         saveSettings();
-    }
-
-    const esc = escapeHtml;
-    checklist.innerHTML = all.map(exp => `
-        <label class="stge-expr-check" title="${esc(exp.prompt || exp.id)}">
+    }    checklist.innerHTML = all.map(exp => `
+        <label class="stge-expr-check" title="${escapeHtml(exp.prompt || exp.id)}">
             <span class="stge-expr-check-main">
-                <input type="checkbox" value="${esc(exp.id)}" ${prevChecked.has(exp.id) ? 'checked' : ''} />
-                <span>${esc(exp.id)}</span>
+                <input type="checkbox" value="${escapeHtml(exp.id)}" ${prevChecked.has(exp.id) ? 'checked' : ''} />
+                <span>${escapeHtml(exp.id)}</span>
             </span>
             <span class="stge-expr-actions">
-                <button type="button" class="stge-expr-edit ${exp.overridden ? 'is-edited' : ''}" data-edit-expr="${esc(exp.baseKey)}" title="编辑名称与生图提示词"><i class="fa-solid fa-pen"></i></button>
-                ${exp.custom ? `<button type="button" class="stge-expr-del" data-del-expr="${esc(exp.baseKey)}" title="删除此自定义表情">×</button>` : ''}
+                <button type="button" class="stge-expr-edit ${exp.overridden ? 'is-edited' : ''}" data-edit-expr="${escapeHtml(exp.baseKey)}" title="编辑名称与生图提示词"><i class="fa-solid fa-pen"></i></button>
+                ${exp.custom ? `<button type="button" class="stge-expr-del" data-del-expr="${escapeHtml(exp.baseKey)}" title="删除此自定义表情">×</button>` : ''}
             </span>
         </label>
     `).join('');
@@ -99,7 +96,7 @@ function renderWorkbenchExprChecklist(modal, preserveChecked = true, forceCheckI
 
     const datalist = modal.querySelector('#stge-wb-expr-datalist');
     if (datalist) {
-        datalist.innerHTML = all.map(exp => `<option value="${esc(exp.id)}">${esc(exp.id)}</option>`).join('');
+        datalist.innerHTML = all.map(exp => `<option value="${escapeHtml(exp.id)}">${escapeHtml(exp.id)}</option>`).join('');
     }
 
     checklist.querySelectorAll('[data-edit-expr]').forEach((btn) => {
@@ -249,8 +246,13 @@ async function generateSingleSpriteExpr(modal, targetKey) {
 async function runBgRemoveForExpr(modal, exprId) {
     const item = runtime.workbenchState.results.get(exprId);
     if (!item?.rawDataUrl) return;
+    const bgCfg = getSettings().bgRemover || {};
+    if ((bgCfg.mode || 'chromakey') !== 'external' && String(bgCfg.keyColor || 'transparent').toLowerCase() === 'transparent') {
+        window.toastr?.info('当前为「透明底直出」模式，无需色键去背；如需手动抠纯色底，请先选择抠图背景色或切换外部抠图接口', 'ST Galgame Engine');
+        return;
+    }
     try {
-        const out = await removeBackground(item.rawDataUrl, getSettings().bgRemover);
+        const out = await removeBackground(item.rawDataUrl, bgCfg);
         item.processedDataUrl = out.dataUrl;
         item.processedBlob = out.blob;
         item.status = '已去背';

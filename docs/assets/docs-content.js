@@ -6,7 +6,7 @@ export const DOC_PAGES = [
         html: `
 <h2>核心特性</h2>
 <ul>
-    <li><strong>零侵入原生舞台</strong>：直接驱动 SillyTavern 背景层与 Prome / 原生 Expressions 立绘层，不破坏原有聊天记录。</li>
+    <li><strong>零侵入原生舞台</strong>：直接驱动 SillyTavern 背景层与内置多角色立绘舞台（#stge-stage），不破坏原有聊天记录。</li>
     <li><strong>统一 <code>@指令</code> 演出脚本</strong>：在 <code>&lt;vn_script&gt;...&lt;/vn_script&gt;</code> 内用声明式指令控制场景、角色、镜头、音频、特效、分支与变量。</li>
     <li><strong>一体化工作台</strong>：内置立绘差分生成与去背、背景/音频池管理、多角色 TTS 与音频剪辑、CG 相册、指令库与作用域配置。</li>
     <li><strong>实时流式演译</strong>：支持流式逐句打字机、N+1 语音静默预加载、分支接管预热与楼层快照回溯。</li>
@@ -97,16 +97,16 @@ Alice(害羞)：「那个……@anim(Alice, flinch) @wait(400)其实我一直想
         title: '进阶机制（变量、分支与 Meta）',
         lead: '深入使用 3 层变量、分支接管预热、条件/掷骰/锁/计时器与第四面墙演出。',
         html: `
-<h2>三层 <code>@var</code> 变量体系</h2>
+<h2><code>@var</code> 变量桥接（MVU + 酒馆原生变量）</h2>
 <table class="doc-table">
     <thead><tr><th>写法</th><th>作用域</th><th>典型用途</th></tr></thead>
     <tbody>
-        <tr><td><code>@var(好感度, +5)</code></td><td>当前楼层快照（默认桥接 MVU）</td><td>常规剧情数值，支持 SL 回溯还原</td></tr>
-        <tr><td><code>@var(local:已看过彩蛋, true)</code></td><td>当前聊天持久化</td><td>跨分支保留记忆（如真结局钥匙、周目计数）</td></tr>
-        <tr><td><code>@var(global:通关数, +1)</code></td><td>全局跨聊天持久化</td><td>多周目/跨角色卡联动数据</td></tr>
+        <tr><td><code>@var(好感度, +5)</code></td><td>桥接 MVU（<code>window.Mvu</code> <code>stat_data</code>）</td><td>常规剧情数值，由 MVU 管理初始化、楼层快照与 EJS 注入</td></tr>
+        <tr><td><code>@var(local:已看过彩蛋, true)</code></td><td>当前聊天持久化（酒馆原生）</td><td>跨分支保留记忆（如真结局钥匙、周目计数）</td></tr>
+        <tr><td><code>@var(global:通关数, +1)</code></td><td>全局跨聊天持久化（酒馆原生）</td><td>多周目/跨角色卡联动数据</td></tr>
     </tbody>
 </table>
-<p>开局初始化变量可写在 <code>&lt;initvar&gt;</code> 中或存入世界书禁用条目 <code>[stge_initvar]</code> / <code>[stge_var_rule]</code>，引擎会自动解析范围钳制与说明。</p>
+<p>无前缀的 <code>@var(...)</code> 统一桥接至 MVU 插件，变量初始化（<code>[InitVar]</code>）、状态展示与更新规则请在 MVU 及世界书中维护。</p>
 
 <h2>分支与接管预热（<code>@choice</code> + <code>@branch</code>）</h2>
 <pre><code>@choice(牵住她的手, 沉默转身, anchor=天台抉择)

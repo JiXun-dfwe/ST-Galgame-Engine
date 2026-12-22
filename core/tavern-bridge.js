@@ -1,8 +1,13 @@
 import { EXTENSION_NAME } from './constants.js';
-import { getExtensionStore } from './st-context.js';
-import { findNearestSnapshot } from './state-snapshot.js';
-import { clampVariableValue, buildVarSchemaMap } from './variable-manager.js';
-import { promeStageMethods } from './bridge/prome-stage-adapter.js';
+import { logDebug } from './utils.js';
+import { getExtensionStore, getRequestHeaders } from './st-context.js';
+import { isFullStageSnapshot } from './state-snapshot.js';
+import {
+    doesChatSelectChoiceAtFloor,
+    findNextAiFloorIdx,
+    findLatestMatchingChoiceBranch,
+} from './choice-branch-resolver.js';
+import { builtinStageMethods } from './bridge/builtin-stage-adapter.js';
 import { characterSpriteMethods } from './bridge/character-sprites.js';
 import { mediaStorageMethods } from './bridge/media-storage.js';
 
@@ -14,23 +19,23 @@ export class TavernBridge {
         this._costumeOverrides = new Map();
         this._lastAppliedExpression = new Map(); // actorKey -> { folder, expression }
         this._expressionsModPromise = null;
-        this._promeBusPromise = null;
         this._hiddenActorIds = new Set();
         this._shownActorIds = new Set();
         this._allSpritesHidden = false;
-        this._promeStageObserver = null;
-        this._promeStageObservedEl = null;
+        this._actorStateMap = new Map();
+        this._spriteRenderTokens = new WeakMap();
+        this._focusedActorId = null;
+        this._activePov = null;
         this._preloadedUrls = new Set();
         this._executedSlashes = new Set();
         this._executedVars = new Set();
-        this._varSchemaMap = new Map();
         this._executedJumps = new Set();
         this._remoteBgCache = new Map();
         this._remoteBgInFlight = new Map();
         this._persistentBgCacheKey = 'stge_remote_bg_cache_v1';
         this._loadPersistentBgCache();
         if (typeof window !== 'undefined') {
-            this._onStageResize = () => this._syncPromeStageLayout();
+            this._onStageResize = () => this._syncStageLayout();
             window.addEventListener('resize', this._onStageResize);
         }
     }
@@ -74,20 +79,19 @@ export class TavernBridge {
         }
     }
 
-    setVarSchemaMap(entriesOrMap) {
-        this._varSchemaMap = entriesOrMap instanceof Map ? entriesOrMap : buildVarSchemaMap(entriesOrMap);
-    }
-
     getMvuApi() {
         const api = typeof globalThis !== 'undefined' ? globalThis.Mvu : null;
         if (api && typeof api.getMvuData === 'function' && typeof api.replaceMvuData === 'function') return api;
         return null;
     }
 
-    isMvuBridgeEnabled() {
-        const rootStore = this._getExtensionSettings();
-        const settings = rootStore?.[EXTENSION_NAME] || rootStore;
-        return settings?.varBridgeMvu !== false;
+    _computeNextVarValue(op, value, oldVal) {
+        if (op === 'add') {
+            const base = Number(oldVal);
+            const delta = Number(value);
+            return (Number.isFinite(base) ? base : 0) + (Number.isFinite(delta) ? delta : 0);
+        }
+        return value;
     }
 
     readMvuData(mesId = null) {
@@ -208,7 +212,7 @@ export class TavernBridge {
         }
         const isGlobal = /^global:/i.test(cleanPath);
         const isLocal = /^local:/i.test(cleanPath);
-        let oldVal = 0, newVal = value, scope = 'floor';
+        let oldVal = 0, newVal = value, scope = 'mvu';
         if (isGlobal || isLocal) {
             scope = isGlobal ? 'global' : 'local';
             const stKey = cleanPath.replace(/^(global|local):/i, '').trim();
@@ -220,83 +224,54 @@ export class TavernBridge {
                 newVal = '';
                 if (stKey && typeof stApi?.set === 'function') { try { stApi.set(stKey, ''); } catch {} }
             } else {
-                newVal = clampVariableValue(cleanPath, value, op === 'add' ? 'add' : 'set', oldVal, this._varSchemaMap);
+                newVal = this._computeNextVarValue(op === 'add' ? 'add' : 'set', value, oldVal);
                 if (stKey && typeof stApi?.set === 'function') { try { stApi.set(stKey, newVal); } catch {} }
             }
-            try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch {}
+            try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch (err) { logDebug('tavern-bridge', 'saveChatConditional failed:', err); }
             return { path: cleanPath, op, key: cleanKey, value, oldVal, newVal, scope, syncedNativeVar: true };
         }
-        if (this.isMvuBridgeEnabled()) {
-            const mvuCtx = this.readMvuData(idx >= 0 ? idx : null);
-            if (mvuCtx) {
-                const { mvu, data: oldMvuData } = mvuCtx;
-                const existing = this._getNestedMvuValue(oldMvuData.stat_data, cleanPath);
-                oldVal = existing.found ? existing.value : (op === 'assign' || op === 'insert' || op === 'remove' ? undefined : 0);
-                const writeOpt = idx >= 0 ? { type: 'message', message_id: idx } : { type: 'message', message_id: 'latest' };
-                let cmd = '';
-                if (op === 'assign' || op === 'insert') {
-                    const fnName = op === 'insert' ? '_.insert' : '_.assign';
-                    cmd = cleanKey
-                        ? `${fnName}(${JSON.stringify(cleanPath)}, ${JSON.stringify(cleanKey)}, ${JSON.stringify(value)}); // STGE @var`
-                        : `${fnName}(${JSON.stringify(cleanPath)}, ${JSON.stringify(value)}); // STGE @var`;
-                    newVal = value;
-                } else if (op === 'remove') {
-                    cmd = value !== undefined
-                        ? `_.remove(${JSON.stringify(cleanPath)}, ${JSON.stringify(value)}); // STGE @var`
-                        : `_.remove(${JSON.stringify(cleanPath)}); // STGE @var`;
-                    newVal = undefined;
-                } else {
-                    newVal = clampVariableValue(cleanPath, value, op, oldVal, this._varSchemaMap);
-                    cmd = `_.set(${JSON.stringify(cleanPath)}, ${JSON.stringify(newVal)}); // STGE @var`;
-                }
-                let nextMvuData = null;
-                if (typeof mvu.parseMessage === 'function') {
-                    try {
-                        const parsed = await mvu.parseMessage(cmd, oldMvuData);
-                        if (parsed && typeof parsed === 'object' && parsed.stat_data && typeof parsed.stat_data === 'object') nextMvuData = parsed;
-                    } catch {}
-                }
-                if (!nextMvuData) {
-                    nextMvuData = JSON.parse(JSON.stringify(oldMvuData));
-                    if (op === 'assign' || op === 'insert' || op === 'remove') this._applyNestedMvuOp(nextMvuData.stat_data, cleanPath, { op, key: cleanKey, value });
-                    else this._setNestedMvuValue(nextMvuData.stat_data, cleanPath, newVal);
-                }
-                await mvu.replaceMvuData(nextMvuData, writeOpt);
-                return { path: cleanPath, op, key: cleanKey, value, oldVal, newVal, scope: 'mvu', usedMvu: true, syncedNativeVar: false };
+        const mvuCtx = this.readMvuData(idx >= 0 ? idx : null);
+        if (!mvuCtx) {
+            logDebug('tavern-bridge', 'MVU unavailable, skipping @var:', cleanPath);
+            return { path: cleanPath, op, key: cleanKey, value, scope: 'mvu', usedMvu: false, skipped: true, reason: 'mvu_unavailable' };
+        }
+
+        const { mvu, data: oldMvuData } = mvuCtx;
+        const existing = this._getNestedMvuValue(oldMvuData.stat_data, cleanPath);
+        oldVal = existing.found ? existing.value : (op === 'assign' || op === 'insert' || op === 'remove' ? undefined : 0);
+        const writeOpt = idx >= 0 ? { type: 'message', message_id: idx } : { type: 'message', message_id: 'latest' };
+        let cmd = '';
+        if (op === 'assign' || op === 'insert') {
+            const fnName = op === 'insert' ? '_.insert' : '_.assign';
+            cmd = cleanKey
+                ? `${fnName}(${JSON.stringify(cleanPath)}, ${JSON.stringify(cleanKey)}, ${JSON.stringify(value)}); // STGE @var`
+                : `${fnName}(${JSON.stringify(cleanPath)}, ${JSON.stringify(value)}); // STGE @var`;
+            newVal = value;
+        } else if (op === 'remove') {
+            cmd = value !== undefined
+                ? `_.remove(${JSON.stringify(cleanPath)}, ${JSON.stringify(value)}); // STGE @var`
+                : `_.remove(${JSON.stringify(cleanPath)}); // STGE @var`;
+            newVal = undefined;
+        } else {
+            newVal = this._computeNextVarValue(op, value, oldVal);
+            cmd = `_.set(${JSON.stringify(cleanPath)}, ${JSON.stringify(newVal)}); // STGE @var`;
+        }
+        let nextMvuData = null;
+        if (typeof mvu.parseMessage === 'function') {
+            try {
+                const parsed = await mvu.parseMessage(cmd, oldMvuData);
+                if (parsed && typeof parsed === 'object' && parsed.stat_data && typeof parsed.stat_data === 'object') nextMvuData = parsed;
+            } catch (err) {
+                logDebug('tavern-bridge', 'mvu.parseMessage failed:', err);
             }
         }
-        const prevSnap = (Array.isArray(chat) && idx > 0) ? findNearestSnapshot(chat, idx - 1) : null;
-        const curVars = msg?.extra?.galgameSnapshot?.vars;
-        const rawPrev = (curVars && Object.prototype.hasOwnProperty.call(curVars, cleanPath)) ? curVars[cleanPath] : prevSnap?.vars?.[cleanPath];
-        oldVal = rawPrev !== undefined ? rawPrev : (op === 'assign' || op === 'insert' || op === 'remove' ? undefined : 0);
-        if (msg) {
-            if (!msg.extra || typeof msg.extra !== 'object') msg.extra = {};
-            if (!msg.extra.galgameSnapshot || typeof msg.extra.galgameSnapshot !== 'object') msg.extra.galgameSnapshot = { version: 1, vars: {} };
-            if (!msg.extra.galgameSnapshot.vars || typeof msg.extra.galgameSnapshot.vars !== 'object') msg.extra.galgameSnapshot.vars = {};
+        if (!nextMvuData) {
+            nextMvuData = JSON.parse(JSON.stringify(oldMvuData));
+            if (op === 'assign' || op === 'insert' || op === 'remove') this._applyNestedMvuOp(nextMvuData.stat_data, cleanPath, { op, key: cleanKey, value });
+            else this._setNestedMvuValue(nextMvuData.stat_data, cleanPath, newVal);
         }
-        const targetVars = msg?.extra?.galgameSnapshot?.vars;
-        if (op === 'remove') {
-            if (value === undefined) { if (targetVars) delete targetVars[cleanPath]; newVal = undefined; }
-            else if (Array.isArray(rawPrev)) { newVal = rawPrev.filter((item) => item !== value); if (targetVars) targetVars[cleanPath] = newVal; }
-            else if (rawPrev && typeof rawPrev === 'object') { newVal = { ...rawPrev }; delete newVal[String(value)]; if (targetVars) targetVars[cleanPath] = newVal; }
-            else { if (targetVars) delete targetVars[cleanPath]; newVal = undefined; }
-        } else if (op === 'assign' || op === 'insert') {
-            if (cleanKey) {
-                const baseObj = (rawPrev && typeof rawPrev === 'object' && !Array.isArray(rawPrev)) ? { ...rawPrev } : {};
-                baseObj[cleanKey] = value; newVal = baseObj;
-            } else if (Array.isArray(rawPrev)) { newVal = [...rawPrev, value]; }
-            else if (rawPrev && typeof rawPrev === 'object' && value && typeof value === 'object' && !Array.isArray(value)) { newVal = { ...rawPrev, ...value }; }
-            else if (rawPrev === undefined) { newVal = (value && typeof value === 'object') ? value : [value]; }
-            else { newVal = value; }
-            if (targetVars) targetVars[cleanPath] = newVal;
-        } else {
-            const numPrev = typeof rawPrev === 'number' && Number.isFinite(rawPrev) ? rawPrev : 0;
-            oldVal = numPrev;
-            newVal = clampVariableValue(cleanPath, value, op, oldVal, this._varSchemaMap);
-            if (targetVars) targetVars[cleanPath] = newVal;
-        }
-        if (msg) { try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch {} }
-        return { path: cleanPath, op, key: cleanKey, value, oldVal, newVal, scope, usedMvu: false, syncedNativeVar: false };
+        await mvu.replaceMvuData(nextMvuData, writeOpt);
+        return { path: cleanPath, op, key: cleanKey, value, oldVal, newVal, scope: 'mvu', usedMvu: true, syncedNativeVar: false };
     }
 
     async executeSlashCommand(command, { mesId = null, once = true, cueKey = '', cueIndex = -1, force = false } = {}) {
@@ -317,7 +292,7 @@ export class TavernBridge {
             }
             this._executedSlashes.add(dedupKey);
             this._pushExecutedBucket(msg, 'stgeExecutedSlashes', token);
-            try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch {}
+            try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch (err) { logDebug('tavern-bridge', 'saveChatConditional failed:', err); }
         }
         const execWithOpts = typeof ctx.executeSlashCommandsWithOptions === 'function' ? ctx.executeSlashCommandsWithOptions : null;
         const execLegacy = typeof ctx.executeSlashCommands === 'function' ? ctx.executeSlashCommands : null;
@@ -350,11 +325,53 @@ export class TavernBridge {
         const name = String(anchor || '').trim();
         return name ? (this.getContext?.()?.chatMetadata?.stgeAnchors?.[name] || null) : null;
     }
+    getChosenLabelsForFloor(mesId, { anchor = '', options = [] } = {}) {
+        const chosen = new Set();
+        const add = (val) => {
+            const clean = String(val || '').trim();
+            if (clean) chosen.add(clean);
+        };
+        const anchorName = String(anchor || '').trim();
+        if (anchorName) {
+            const info = this.getChoiceAnchorInfo(anchorName);
+            if (Array.isArray(info?.chosen)) info.chosen.forEach(add);
+        }
+        const ctx = this.getContext?.() || {};
+        const chat = Array.isArray(ctx.chat) ? ctx.chat : [];
+        const idx = (mesId !== null && mesId !== undefined && !Number.isNaN(Number(mesId))) ? Number(mesId) : -1;
+        if (idx >= 0 && idx < chat.length) {
+            add(chat[idx]?.extra?.galgameSnapshot?.selectedChoice);
+            const nextMsg = chat[idx + 1];
+            if (nextMsg?.is_user && Array.isArray(options) && options.length > 0) {
+                const userText = String(nextMsg.mes || '').trim();
+                if (userText) {
+                    const matched = options.some((o) => {
+                        const lbl = String(o?.label || '').trim();
+                        const raw = String(o?.raw || '').trim();
+                        return userText === lbl || userText === raw;
+                    });
+                    if (matched) add(userText);
+                }
+            }
+        }
+        const store = this._getExtensionSettings?.();
+        const scopeKey = this._getBranchTreeScopeKey?.(ctx);
+        const edges = (store?.branchTreeIndex && scopeKey && Array.isArray(store.branchTreeIndex[scopeKey]))
+            ? store.branchTreeIndex[scopeKey]
+            : [];
+        for (const edge of edges) {
+            if (!edge) continue;
+            const sameMes = idx >= 0 && Number(edge.mesId) === idx;
+            const sameAnchor = Boolean(anchorName) && String(edge.anchor || '').trim() === anchorName;
+            if (sameMes || sameAnchor) add(edge.option);
+        }
+        return Array.from(chosen);
+    }
     async registerChoiceAnchor(anchor, mesId, options = []) {
         const ctx = this.getContext?.() || {};
         const entry = this._ensureAnchorMeta(ctx, anchor, Number(mesId), options);
         if (!entry) return null;
-        try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch {}
+        try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch (err) { logDebug('tavern-bridge', 'saveChatConditional failed:', err); }
         return entry;
     }
     async recordChoiceAnchor(anchor, mesId, optionLabel, { options = [], branchName = '' } = {}) {
@@ -365,7 +382,7 @@ export class TavernBridge {
         const entry = this._ensureAnchorMeta(ctx, name, Number(mesId), options);
         if (label && !entry.chosen.includes(label)) entry.chosen.push(label);
         if (branchName) this._recordBranchTreeEdge(ctx, { anchor: name, mesId: Number(mesId), option: label, branchName });
-        try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch {}
+        try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch (err) { logDebug('tavern-bridge', 'saveChatConditional failed:', err); }
         return entry;
     }
     _recordBranchTreeEdge(ctx, edge) {
@@ -376,6 +393,181 @@ export class TavernBridge {
         if (!Array.isArray(store.branchTreeIndex[sk])) store.branchTreeIndex[sk] = [];
         store.branchTreeIndex[sk].push({ ...edge, ts: Date.now() });
         if (typeof ctx.saveSettingsDebounced === 'function') ctx.saveSettingsDebounced();
+    }
+    recordBranchChoiceEdge(mesId, optionLabel, branchName, { anchor = '' } = {}) {
+        const ctx = this.getContext?.() || {};
+        const cleanBranch = String(branchName || '').trim();
+        if (!cleanBranch) return;
+        this._recordBranchTreeEdge(ctx, {
+            anchor: String(anchor || '').trim(),
+            mesId: Number(mesId),
+            option: String(optionLabel || '').trim(),
+            branchName: cleanBranch,
+        });
+    }
+    getCurrentChatName(ctxOverride = null) {
+        const ctx = ctxOverride || this.getContext?.() || {};
+        if (ctx?.groupId) {
+            const group = (ctx.groups || []).find(g => String(g.id) === String(ctx.groupId));
+            return String(group?.chat_id || '').replace(/.jsonl$/i, '').trim();
+        }
+        const ch = (ctx?.characterId !== undefined && Array.isArray(ctx?.characters))
+            ? ctx.characters[ctx.characterId]
+            : null;
+        return String(ch?.chat || ctx?.chatId || '').replace(/.jsonl$/i, '').trim();
+    }
+    async fetchAllScopeChats(ctxOverride = null) {
+        const ctx = ctxOverride || this.getContext?.() || {};
+        const isGroup = Boolean(ctx?.groupId);
+        const headers = getRequestHeaders();
+        const liveChat = Array.isArray(ctx?.chat) ? ctx.chat : [];
+        const liveMeta = ctx?.chatMetadata || {};
+        const currentChatName = this.getCurrentChatName(ctx);
+        const chatList = [];
+
+        if (isGroup) {
+            const group = (ctx.groups || []).find(g => String(g.id) === String(ctx.groupId));
+            const ids = Array.isArray(group?.chats) ? group.chats : (currentChatName ? [currentChatName] : []);
+            for (const rawId of ids.slice(0, 40)) {
+                const id = String(rawId || '').replace(/.jsonl$/i, '').trim();
+                if (!id) continue;
+                if (id === currentChatName) {
+                    chatList.push({ chatName: id, messages: liveChat, metadata: liveMeta, lastMes: null });
+                    continue;
+                }
+                try {
+                    const resp = await fetch('/api/chats/group/get', {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({ id }),
+                    });
+                    if (!resp.ok) continue;
+                    const data = await resp.json();
+                    if (Array.isArray(data) && data.length > 0) {
+                        const hasHeader = data[0] && (data[0].chat_metadata || data[0].user_name !== undefined);
+                        chatList.push({
+                            chatName: id,
+                            messages: hasHeader ? data.slice(1) : data,
+                            metadata: hasHeader ? (data[0].chat_metadata || {}) : {},
+                            lastMes: null,
+                        });
+                    }
+                } catch { /* ignore */ }
+            }
+        } else {
+            const ch = (ctx?.characterId !== undefined && Array.isArray(ctx?.characters))
+                ? ctx.characters[ctx.characterId]
+                : null;
+            if (!ch?.avatar) {
+                return { currentChatName, chats: [{ chatName: currentChatName, messages: liveChat, metadata: liveMeta, lastMes: null }] };
+            }
+            let fileEntries = [];
+            try {
+                const resp = await fetch('/api/characters/chats', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ avatar_url: ch.avatar }),
+                });
+                if (resp.ok) {
+                    const raw = await resp.json();
+                    fileEntries = Array.isArray(raw) ? raw : Object.values(raw || {});
+                }
+            } catch { /* ignore */ }
+
+            const entryByName = new Map();
+            const names = [];
+            for (const e of fileEntries) {
+                const name = String(e?.file_name || e || '').replace(/.jsonl$/i, '').trim();
+                if (!name || entryByName.has(name)) continue;
+                entryByName.set(name, e && typeof e === 'object' ? e : null);
+                names.push(name);
+            }
+            if (currentChatName && !entryByName.has(currentChatName)) {
+                names.unshift(currentChatName);
+                entryByName.set(currentChatName, null);
+            }
+
+            for (const name of names.slice(0, 40)) {
+                const entry = entryByName.get(name);
+                const lastMes = entry?.last_mes ?? null;
+                if (name === currentChatName) {
+                    chatList.push({ chatName: name, messages: liveChat, metadata: liveMeta, lastMes });
+                    continue;
+                }
+                try {
+                    const resp = await fetch('/api/chats/get', {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({ ch_name: ch.name, file_name: name, avatar_url: ch.avatar }),
+                    });
+                    if (!resp.ok) continue;
+                    const data = await resp.json();
+                    if (Array.isArray(data) && data.length > 0) {
+                        const hasHeader = data[0] && (data[0].chat_metadata || data[0].user_name !== undefined);
+                        chatList.push({
+                            chatName: name,
+                            messages: hasHeader ? data.slice(1) : data,
+                            metadata: hasHeader ? (data[0].chat_metadata || {}) : {},
+                            lastMes,
+                        });
+                    }
+                } catch { /* ignore */ }
+            }
+        }
+
+        if (chatList.length === 0 && liveChat.length > 0) {
+            chatList.push({ chatName: currentChatName || '当前对话', messages: liveChat, metadata: liveMeta, lastMes: null });
+        }
+        return { currentChatName, chats: chatList };
+    }
+    async openChatByName(chatName, ctxOverride = null) {
+        const target = String(chatName || '').trim();
+        if (!target) return false;
+        const ctx = ctxOverride || this.getContext?.() || {};
+        const curName = this.getCurrentChatName(ctx);
+        if (curName && target === curName) return true;
+        try {
+            if (ctx?.groupId && typeof ctx.openGroupChat === 'function') {
+                await ctx.openGroupChat(ctx.groupId, target);
+                return true;
+            }
+            if (typeof ctx?.openCharacterChat === 'function') {
+                await ctx.openCharacterChat(target);
+                return true;
+            }
+        } catch (err) {
+            logDebug('tavern-bridge', 'openChatByName failed:', err);
+        }
+        return false;
+    }
+    async resolveExistingChoiceBranch(floorIdx, picked) {
+        const ctx = this.getContext?.() || {};
+        const chat = Array.isArray(ctx.chat) ? ctx.chat : [];
+        const idx = Number(floorIdx);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= chat.length) {
+            return { action: 'create_branch' };
+        }
+        const currentChatName = this.getCurrentChatName(ctx);
+        // Fast path: already in the matching branch -> no network calls needed
+        if (doesChatSelectChoiceAtFloor(chat, idx, picked)) {
+            return {
+                action: 'continue_current',
+                chatName: currentChatName,
+                nextAiFloorIdx: findNextAiFloorIdx(chat, idx),
+            };
+        }
+        const { currentChatName: resolvedCurName, chats } = await this.fetchAllScopeChats(ctx);
+        const store = this._getExtensionSettings();
+        const sk = this._getBranchTreeScopeKey(ctx);
+        const branchTreeIndex = Array.isArray(store?.branchTreeIndex?.[sk]) ? store.branchTreeIndex[sk] : [];
+        return findLatestMatchingChoiceBranch({
+            chats,
+            currentChatName: resolvedCurName || currentChatName,
+            currentMessages: chat,
+            floorIdx: idx,
+            picked,
+            branchTreeIndex,
+        });
     }
     async jumpToAnchor(anchor, { mesId = null, once = true, cueKey = '', cueIndex = -1, force = false } = {}) {
         const name = String(anchor || '').trim();
@@ -394,7 +586,7 @@ export class TavernBridge {
             }
             this._executedJumps.add(dedupKey);
             this._pushExecutedBucket(msg, 'stgeExecutedJumps', token);
-            try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch {}
+            try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch (err) { logDebug('tavern-bridge', 'saveChatConditional failed:', err); }
         }
         const info = this.getChoiceAnchorInfo(name);
         const targetMesId = info && Number.isInteger(info.mesId) ? info.mesId : -1;
@@ -429,11 +621,15 @@ export class TavernBridge {
         const msg = (Array.isArray(chat) && idx >= 0 && idx < chat.length) ? chat[idx] : null;
         if (msg) {
             if (!msg.extra || typeof msg.extra !== 'object') msg.extra = {};
-            if (!msg.extra.galgameSnapshot || typeof msg.extra.galgameSnapshot !== 'object') {
-                msg.extra.galgameSnapshot = { version: 1, vars: {} };
+            if (!isFullStageSnapshot(msg.extra.galgameSnapshot)) {
+                const hydrated = typeof window !== 'undefined' ? window.STGalgameEngine?.resolveSnapshotUpTo?.(idx) : null;
+                msg.extra.galgameSnapshot = hydrated
+                    ? { ...hydrated, ...(msg.extra.galgameSnapshot || {}) }
+                    : { ...(msg.extra.galgameSnapshot || {}), version: 1, _partial: true };
+                if (hydrated) delete msg.extra.galgameSnapshot._partial;
             }
             msg.extra.galgameSnapshot.ending = { type, title: cleanTitle, subtitle: sub };
-            try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch {}
+            try { if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional(); } catch (err) { logDebug('tavern-bridge', 'saveChatConditional failed:', err); }
         }
         const store = this._getExtensionSettings();
         if (store && cleanTitle) {
@@ -458,13 +654,17 @@ export class TavernBridge {
         const msg = (Array.isArray(chat) && idx >= 0 && idx < chat.length) ? chat[idx] : null;
         if (!msg) return;
         if (!msg.extra || typeof msg.extra !== 'object') msg.extra = {};
-        if (!msg.extra.galgameSnapshot || typeof msg.extra.galgameSnapshot !== 'object') {
-            msg.extra.galgameSnapshot = { version: 1 };
+        if (!isFullStageSnapshot(msg.extra.galgameSnapshot)) {
+            const hydrated = typeof window !== 'undefined' ? window.STGalgameEngine?.resolveSnapshotUpTo?.(idx) : null;
+            msg.extra.galgameSnapshot = hydrated
+                ? { ...hydrated, ...(msg.extra.galgameSnapshot || {}) }
+                : { ...(msg.extra.galgameSnapshot || {}), version: 1, _partial: true };
+            if (hydrated) delete msg.extra.galgameSnapshot._partial;
         }
         msg.extra.galgameSnapshot.selectedChoice = String(choiceText || '').trim();
         try {
             if (typeof ctx.saveChatConditional === 'function') await ctx.saveChatConditional();
-        } catch { /* ignore */ }
+        } catch (err) { logDebug('tavern-bridge', 'saveChatConditional failed:', err); }
     }
 
     submitChoiceText(text, mode = 'auto') {
@@ -481,7 +681,13 @@ export class TavernBridge {
                 setTimeout(() => sendBtn.click(), 30);
             }
         } else {
-            textarea.focus();
+            const inputHidden = document.body?.classList?.contains('stge-immersive')
+                || document.body?.classList?.contains('stge-ai-takeover');
+            if (inputHidden && !document.body.classList.contains('stge-immersive-input-open')) {
+                window.STGalgameEngine?.toggleImmersiveInput?.(true);
+            } else {
+                textarea.focus();
+            }
         }
         return true;
     }
@@ -489,7 +695,7 @@ export class TavernBridge {
 
 Object.assign(
     TavernBridge.prototype,
-    promeStageMethods,
+    builtinStageMethods,
     characterSpriteMethods,
     mediaStorageMethods,
 );

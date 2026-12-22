@@ -8,7 +8,7 @@ import { escapeHtml, readBlobAsDataUrl } from '../core/utils.js';
 import { getProxyBase, getProxyRoot, setProxyBaseUrl, resolveProxyUrl } from '../core/proxy-config.js';
 import { restartProxyHotSync } from '../core/proxy-sync.js';
 import { getRequestHeaders } from '../core/st-context.js';
-import { openImageLightbox } from '../ui/floor-controls.js';
+import { openImageLightbox } from '../ui/modal.js';
 
 const FAB_POS_KEY = 'stge_pic_fab_pos';
 

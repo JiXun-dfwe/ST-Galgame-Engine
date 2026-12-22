@@ -50,6 +50,11 @@ export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
         ['yue', '粤语 (yue)'], ['ko', '韩文 (ko)'], ['auto', '自动 (auto)'],
     ];
 
+    function getSovitsBaseKey(modal) {
+        const rawUrl = String(modal.querySelector('#stge-wb-tts-sovits-url')?.value || getSettings()?.tts?.endpoints?.gpt_sovits?.url || 'http://127.0.0.1:9880/tts').trim();
+        return rawUrl.replace(/\/tts\/?$/i, '').replace(/\/+$/, '').toLowerCase();
+    }
+
     async function uploadRefAudioToSoVits(modal, file) {
         const rawUrl = String(modal.querySelector('#stge-wb-tts-sovits-url')?.value || getSettings()?.tts?.endpoints?.gpt_sovits?.url || 'http://127.0.0.1:9880/tts').trim();
         const uploadUrl = rawUrl.replace(/\/tts\/?$/i, '').replace(/\/+$/, '') + '/upload_ref_audio';
@@ -66,6 +71,37 @@ export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
             throw new Error(data?.message || data?.Exception || `上传失败 HTTP ${res.status}`);
         }
         return data.path;
+    }
+
+    async function resolveClipPathForProvider(modal, clip, fallbackName = 'clip') {
+        const provider = modal.querySelector('#stge-wb-tts-provider')?.value || 'st_builtin';
+        if (provider !== 'gpt_sovits') {
+            return { targetPath: clip.url || '', provider, reusedCache: false };
+        }
+        const endpointKey = getSovitsBaseKey(modal);
+        const cachedPath = clip?.sovitsPaths?.[endpointKey];
+        if (cachedPath) {
+            return { targetPath: cachedPath, provider, reusedCache: true };
+        }
+        const res = await fetch(clip.url);
+        if (!res.ok) throw new Error(`读取本地音频失败 (${res.status})`);
+        const blob = await res.blob();
+        const safeBase = String(clip.name || fallbackName || 'clip').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'clip';
+        const extMatch = String(clip.url || '').match(/\.([a-zA-Z0-9]{2,5})(?:[?#]|$)/);
+        const ext = extMatch ? extMatch[1].toLowerCase() : 'wav';
+        const file = new File([blob], `${safeBase}.${ext}`, { type: blob.type || 'audio/wav' });
+        const uploadedPath = await uploadRefAudioToSoVits(modal, file);
+        const s = getSettings();
+        if (Array.isArray(s?.tts?.savedRefClips)) {
+            const idx = s.tts.savedRefClips.findIndex(c => c.id === clip.id);
+            if (idx !== -1) {
+                const cur = s.tts.savedRefClips[idx];
+                cur.sovitsPaths = { ...(cur.sovitsPaths || {}), [endpointKey]: uploadedPath };
+                clip.sovitsPaths = cur.sovitsPaths;
+                saveSettings();
+            }
+        }
+        return { targetPath: uploadedPath, provider, reusedCache: false };
     }
 
     let activePickerEl = null;
@@ -297,16 +333,7 @@ export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
                 openLocalClipPicker(modal, libPickBtn, async (clip) => {
                     libPickBtn.disabled = true;
                     try {
-                        const provider = modal.querySelector('#stge-wb-tts-provider')?.value || 'st_builtin';
-                        let targetPath = clip.url || '';
-                        if (provider === 'gpt_sovits') {
-                            const res = await fetch(clip.url);
-                            if (!res.ok) throw new Error(`读取本地音频失败 (${res.status})`);
-                            const blob = await res.blob();
-                            const safeBase = String(clip.name || row.speaker || 'clip').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'clip';
-                            const file = new File([blob], `${safeBase}.wav`, { type: 'audio/wav' });
-                            targetPath = await uploadRefAudioToSoVits(modal, file);
-                        }
+                        const { targetPath, reusedCache } = await resolveClipPathForProvider(modal, clip, row.speaker || 'clip');
                         row.voiceId = targetPath;
                         voiceInput.value = targetPath;
                         if (clip.promptText) {
@@ -318,7 +345,8 @@ export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
                             promptLangSel.value = clip.promptLang;
                         }
                         saveTtsNow();
-                        window.toastr?.success(`已载入本地参考音频：${clip.name}`, 'ST Galgame Engine');
+                        const tip = reusedCache ? `已复用已上传音色：${clip.name}` : `已载入本地参考音频：${clip.name}`;
+                        window.toastr?.success(tip, 'ST Galgame Engine');
                     } catch (err) {
                         window.toastr?.error(err.message || '载入本地参考音频失败', 'ST Galgame Engine');
                     } finally {
@@ -449,21 +477,13 @@ export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
             openLocalClipPicker(modal, globalRefLibBtn, async (clip) => {
                 globalRefLibBtn.disabled = true;
                 try {
-                    const provider = modal.querySelector('#stge-wb-tts-provider')?.value || 'st_builtin';
-                    let targetPath = clip.url || '';
-                    if (provider === 'gpt_sovits') {
-                        const res = await fetch(clip.url);
-                        if (!res.ok) throw new Error(`读取本地音频失败 (${res.status})`);
-                        const blob = await res.blob();
-                        const safeBase = String(clip.name || 'default_ref').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'default_ref';
-                        const file = new File([blob], `${safeBase}.wav`, { type: 'audio/wav' });
-                        targetPath = await uploadRefAudioToSoVits(modal, file);
-                    }
+                    const { targetPath, reusedCache } = await resolveClipPathForProvider(modal, clip, 'default_ref');
                     if (globalRefInput) globalRefInput.value = targetPath;
                     if (clip.promptText && globalPromptTextInput) globalPromptTextInput.value = clip.promptText;
                     if (clip.promptLang && globalPromptLangSel) globalPromptLangSel.value = clip.promptLang;
                     saveTtsNow();
-                    window.toastr?.success(`已载入默认参考音频：${clip.name}`, 'ST Galgame Engine');
+                    const tip = reusedCache ? `已复用已上传默认参考音频：${clip.name}` : `已载入默认参考音频：${clip.name}`;
+                    window.toastr?.success(tip, 'ST Galgame Engine');
                 } catch (err) {
                     window.toastr?.error(err.message || '载入默认参考音频失败', 'ST Galgame Engine');
                 } finally {
@@ -591,6 +611,7 @@ export function createTtsEditor({ getSettings, saveSettings, tavernBridge }) {
         audioClipper = createTtsAudioClipper({
             promptLangOptions: PROMPT_LANG_OPTIONS,
             uploadRefAudio: uploadRefAudioToSoVits,
+            resolveClipForProvider: resolveClipPathForProvider,
             saveLocalAudioFile: (file) => tavernBridge.uploadAudioFile(file),
             deleteLocalAudioFile: (url) => tavernBridge.deleteUserFile(url),
             verifyLocalAudioFiles: (urls) => tavernBridge.verifyUserFiles(urls),

@@ -78,6 +78,12 @@ export function createResourceEditors({
         syncAudioSearchHint: (modal, ch, opts) => audioEditor.syncSearchHint(modal, ch, opts),
         triggerAudioSearch: (modal, ch, opts) => audioEditor.triggerAudioSearch(modal, ch, opts),
         setBgRefImage: (modal, url, tag) => bgEditor.setBgRefImage(modal, url, tag),
+        getBgRefUrl: () => bgEditor.getBgRefUrl(),
+        getBgRows: () => bgEditor.getBgRows(),
+        upsertBgPreviewItem: (modal, item) => bgEditor.upsertPreviewItem(modal, item),
+        switchBgBottomView: (modal, view) => bgEditor.switchBottomView(modal, view),
+        renderBgPreviewGrid: (modal) => bgEditor.renderPreviewGrid(modal),
+        loadBgScope: (modal, key) => bgEditor.loadScope(modal, key),
         addBgMapping: (modal, tag, url) => bgEditor.addBgMapping(modal, tag, url),
     };
 }

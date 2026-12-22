@@ -173,7 +173,7 @@ function scoreSingleTagPair(query, candidate) {
     return Math.max(containScore, tokenScore, bigramScore);
 }
 
-export function scoreTagSimilarity(query, candidate) {
+function scoreTagSimilarity(query, candidate) {
     const qStr = String(query || '').trim();
     const cStr = String(candidate || '').trim();
     if (!qStr || !cStr) return 0;
@@ -276,10 +276,99 @@ function pickRandomAvoidLast(list, lastApplied = '') {
     return pool[Math.floor(Math.random() * pool.length)];
 }
 
+export function getBuiltinTagsForLabel(label) {
+    const raw = String(label || '').trim();
+    if (!raw) return [];
+    const { exprPart } = splitExprAndPose(raw);
+    const groupKey = getEmotionGroup(exprPart) || getEmotionGroup(raw);
+    if (!groupKey) return [raw];
+    const group = EMOTION_GROUPS.find(g => g[0] === groupKey);
+    if (!group) return [raw];
+    const out = [raw];
+    for (const term of group) {
+        if (!out.some(t => t.toLowerCase() === term.toLowerCase())) out.push(term);
+    }
+    return out;
+}
+
+function extractSpriteNameFromPath(sp) {
+    const rawPath = String(sp?.path || '');
+    const rawFile = rawPath.split('/').pop()?.split('?')[0] || '';
+    let fileName = rawFile;
+    try { fileName = decodeURIComponent(rawFile); } catch { /* keep raw */ }
+    const stem = fileName.replace(/\.[^.]+$/, '');
+    return stem || String(sp?.label || 'neutral');
+}
+
+export function resolveSpriteWithTagMap(requestedExpr, sprites, folderTagMap = null, { lastAppliedPath = '' } = {}) {
+    const list = Array.isArray(sprites) ? sprites.filter(sp => sp && sp.path) : [];
+    if (!list.length) return null;
+    const clean = String(requestedExpr || 'neutral').trim().toLowerCase();
+    const req = splitExprAndPose(clean);
+    const tagMap = (folderTagMap && typeof folderTagMap === 'object') ? folderTagMap : {};
+
+    const entries = list.map((sp) => {
+        const spriteName = extractSpriteNameFromPath(sp);
+        const cfg = tagMap[spriteName] || null;
+        const customTags = Array.isArray(cfg?.tags)
+            ? [...new Set(cfg.tags.map(t => String(t || '').trim()).filter(Boolean))]
+            : [];
+        const fallbackLabel = String(sp.label || '').trim();
+        const effectiveTags = customTags.length > 0 ? customTags : (fallbackLabel ? [fallbackLabel] : []);
+        const lowerTags = effectiveTags.map(t => t.toLowerCase());
+        return {
+            sprite: sp,
+            spriteName,
+            tags: effectiveTags,
+            lowerTags,
+            isDefault: Boolean(cfg?.isDefault),
+        };
+    });
+
+    const pickAvoidLast = (cands) => {
+        if (!cands.length) return null;
+        if (cands.length === 1) return cands[0];
+        const filtered = lastAppliedPath ? cands.filter(c => c.sprite.path !== lastAppliedPath) : cands;
+        const pool = filtered.length > 0 ? filtered : cands;
+        return pool[Math.floor(Math.random() * pool.length)];
+    };
+
+    const exact = entries.filter(e => e.lowerTags.includes(clean));
+    if (exact.length > 0) {
+        const picked = pickAvoidLast(exact);
+        return { sprite: picked.sprite, matchedKey: clean, spriteName: picked.spriteName, isFallback: false };
+    }
+
+    if (req.posePart && req.exprPart) {
+        const exprOnly = entries.filter(e => e.lowerTags.includes(req.exprPart));
+        if (exprOnly.length > 0) {
+            const picked = pickAvoidLast(exprOnly);
+            return { sprite: picked.sprite, matchedKey: req.exprPart, spriteName: picked.spriteName, isFallback: false };
+        }
+    }
+
+    const explicitDefault = entries.find(e => e.isDefault);
+    if (explicitDefault) {
+        return { sprite: explicitDefault.sprite, matchedKey: '__default__', spriteName: explicitDefault.spriteName, isFallback: true };
+    }
+
+    const neutralFallback = entries.filter(e => e.lowerTags.includes('平静') || e.lowerTags.includes('neutral'));
+    if (neutralFallback.length > 0) {
+        const picked = pickAvoidLast(neutralFallback);
+        return { sprite: picked.sprite, matchedKey: '平静', spriteName: picked.spriteName, isFallback: true };
+    }
+
+    const first = entries[0];
+    return { sprite: first.sprite, matchedKey: '__first__', spriteName: first.spriteName, isFallback: true };
+}
+
 export function resolveBestExpressionMatch(requestedExpr, availableLabels, { lastApplied = '' } = {}) {
     const clean = String(requestedExpr || 'neutral').trim().toLowerCase();
     const available = Array.isArray(availableLabels) ? availableLabels.filter(Boolean) : [];
     if (!available.length) return clean;
+
+    const exact = available.find(lbl => lbl.toLowerCase() === clean);
+    if (exact) return exact;
 
     const req = splitExprAndPose(clean);
     const reqGroup = getEmotionGroup(req.exprPart) || getEmotionGroup(clean);
