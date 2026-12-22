@@ -24,9 +24,6 @@ export const DOC_PAGES = [
     打开任意角色对话，点击消息右上角「工作台」按钮（场记板图标）：先在 <strong>脚本提示词</strong> 确认已开启导演提示词注入，再去 <strong>背景 / 音频 / TTS</strong> 绑定常用资源即可开玩。
 </div>
 
-<h2>同步文档数据</h2>
-<p>本站的指令速查与在线自查直接复用扩展核心解析器（<code>core/directive-registry.js</code> 与 <code>core/script-parser.js</code>）。修改核心指令后，在仓库根目录执行以下命令同步后再提交即可：</p>
-<pre><code>node scripts/sync-docs.mjs</code></pre>
 `
     },
     {
