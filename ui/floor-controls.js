@@ -5,6 +5,8 @@ import { openBranchTreeModal } from './branch-tree-modal.js';
 import { Popup } from '../../../../popup.js';
 import { escapeHtml, scrollMessageIntoChat } from '../core/utils.js';
 import { openImageLightbox, openModalDialog, closeModalDialog, bindBackdropClose } from './modal.js';
+import { setProxyBaseUrl, getProxyRoot } from '../core/proxy-config.js';
+import { restartProxyHotSync } from '../core/proxy-sync.js';
 
 
 
@@ -1091,6 +1093,17 @@ function mountSettingsPanel() {
                     <button class="menu_button" id="stge-btn-pure-view"><i class="fa-solid fa-eye-slash"></i> 纯净模式</button>
                     <button class="menu_button" id="stge-btn-sync-regex"><i class="fa-solid fa-rotate"></i> 同步原生 Regex</button>
                 </div>
+                <div class="stge-proxy-panel" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--SmartThemeBorderColor, rgba(255,255,255,0.12)); display:flex; flex-direction:column; gap:4px;">
+                    <div class="stge-settings-row" style="margin:0;">
+                        <label for="stge-set-proxy-url">独立代理地址</label>
+                        <span id="stge-proxy-status" style="font-size:12px; opacity:0.8;"></span>
+                    </div>
+                    <input type="text" id="stge-set-proxy-url" class="text_pole" style="width:100%; margin:0;" placeholder="留空使用酒馆插件 /api/plugins/stge-proxy" value="${escapeHtml(s.proxyBaseUrl || '')}" />
+                    <div class="stge-row-gap" style="margin-top:2px;">
+                        <button class="menu_button" id="stge-btn-proxy-save"><i class="fa-solid fa-floppy-disk"></i> 保存并重连</button>
+                        <button class="menu_button" id="stge-btn-proxy-test"><i class="fa-solid fa-plug"></i> 测试连接</button>
+                    </div>
+                </div>
             </div>
         </div>
     `;
@@ -1199,6 +1212,53 @@ function mountSettingsPanel() {
         const res = await ensureRegexPresetsInstalled({ enabled: getSettings().enabled, forceUpdate: true });
         if (res.available) window.toastr?.success(`已同步 ${res.total} 条规则到酒馆原生 Regex 面板`, 'ST Galgame Engine');
         else window.toastr?.warning('未检测到酒馆原生 Regex 扩展', 'ST Galgame Engine');
+    });
+
+    const proxyInput = block.querySelector('#stge-set-proxy-url');
+    const proxyStatus = block.querySelector('#stge-proxy-status');
+    const saveProxyUrl = () => {
+        const raw = String(proxyInput?.value || '').trim().replace(/\/+$/, '');
+        if (proxyInput) proxyInput.value = raw;
+        getSettings().proxyBaseUrl = raw;
+        setProxyBaseUrl(raw);
+        saveSettings();
+        restartProxyHotSync();
+        if (proxyStatus) {
+            proxyStatus.textContent = raw ? '已切换独立代理' : '已切换酒馆插件';
+            proxyStatus.style.color = '';
+        }
+        window.toastr?.success(raw ? `代理地址已保存：${raw}` : '已恢复默认酒馆插件地址', 'ST Galgame Engine');
+    };
+    block.querySelector('#stge-btn-proxy-save')?.addEventListener('click', saveProxyUrl);
+    proxyInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            saveProxyUrl();
+        }
+    });
+    block.querySelector('#stge-btn-proxy-test')?.addEventListener('click', async () => {
+        const raw = String(proxyInput?.value || '').trim().replace(/\/+$/, '');
+        const base = raw || getProxyRoot();
+        if (proxyStatus) {
+            proxyStatus.textContent = '检测中...';
+            proxyStatus.style.color = '';
+        }
+        try {
+            const resp = await fetch(`${base}/health`, { method: 'GET' });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            if (proxyStatus) {
+                proxyStatus.textContent = `已连接 (${data?.mode || 'ok'})`;
+                proxyStatus.style.color = '#6ee7b7';
+            }
+            window.toastr?.success(`连接成功：${base}`, 'ST Galgame Engine');
+        } catch (err) {
+            if (proxyStatus) {
+                proxyStatus.textContent = '连接失败';
+                proxyStatus.style.color = '#fca5a5';
+            }
+            window.toastr?.error(`连接失败：${err.message || err}`, 'ST Galgame Engine');
+        }
     });
 }
 
