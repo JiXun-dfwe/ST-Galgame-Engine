@@ -749,7 +749,7 @@ Alice(悲伤)：「……这样啊，那明天见吧。」
 <h2>附录：全量 66 条内置 <code>@</code> 指令速查矩阵</h2>
 
 <div class="callout tip">
-<p>说明：<strong>默认</strong>列中“开”表示默认注入、“关”表示需在工作台按题材开启、“伴生”表示随 <code>@choice</code> 自动生效；<strong>内联</strong>列表示能否嵌在台词句中精准卡点；**<code>lines</code>** 列表示是否支持 <code>lines=N</code> 自动复原。</p>
+<p>说明：<strong>默认</strong>列中“开”表示默认注入、“关”表示需在工作台按题材开启、“伴生”表示随 <code>@choice</code> 自动生效；<strong>内联</strong>列表示能否嵌在台词句中精准卡点；<strong><code>lines</code></strong> 列表示是否支持 <code>lines=N</code> 自动复原。</p>
 </div>
 
 <h3>场景（Scene）</h3>
